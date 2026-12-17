@@ -1,13 +1,14 @@
 import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { getPublicCatalog } from "@/lib/data/public-catalog";
 import { PublicNavbar } from "@/components/public/PublicNavbar";
 import { AssetPlaceholder } from "@/components/brand/AssetPlaceholder";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export async function generateMetadata({
   params,
@@ -60,16 +61,21 @@ export default async function ArtistDetailPage({
         <section className="grid gap-8 border border-ink-bone/15 bg-ink-surface p-6 sm:grid-cols-12 sm:p-10">
           <div className="sm:col-span-5">
             {artist.portraitPath ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={artist.portraitPath}
-                alt={artist.displayName}
-                className={`w-full aspect-[4/5] object-cover border border-ink-bone/15 ${
-                  artist.slug === "mehul-chauhan"
-                    ? "object-[36%_18%]"
-                    : "object-[50%_18%]"
-                }`}
-              />
+              <div className="relative aspect-[4/5] w-full overflow-hidden border border-ink-bone/15 bg-ink-black">
+                <Image
+                  src={artist.portraitPath}
+                  alt={artist.displayName}
+                  fill
+                  sizes="(max-width: 640px) 95vw, 420px"
+                  quality={82}
+                  priority
+                  className={`object-cover ${
+                    artist.slug === "mehul-chauhan"
+                      ? "object-[36%_18%]"
+                      : "object-[50%_18%]"
+                  }`}
+                />
+              </div>
             ) : (
               <AssetPlaceholder
                 label={artist.displayName}
@@ -144,12 +150,17 @@ export default async function ArtistDetailPage({
                   className="border border-ink-bone/15 bg-ink-surface overflow-hidden"
                 >
                   {item.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.imageUrl}
-                      alt={item.caption ?? artist.displayName}
-                      className="aspect-[4/5] w-full object-cover"
-                    />
+                    <div className="relative aspect-[4/5] w-full overflow-hidden bg-ink-black">
+                      <Image
+                        src={item.imageUrl}
+                        alt={item.caption ?? artist.displayName}
+                        fill
+                        sizes="(max-width: 640px) 95vw, (max-width: 1024px) 48vw, 31vw"
+                        quality={78}
+                        loading="lazy"
+                        className="object-cover"
+                      />
+                    </div>
                   ) : (
                     <AssetPlaceholder
                       label={item.serviceName ?? artist.displayName}

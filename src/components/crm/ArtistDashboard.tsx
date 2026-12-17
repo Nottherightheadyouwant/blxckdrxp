@@ -1,91 +1,82 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useMemo, useState } from "react";
 import { CheckCircle2, Clock, Trash2 } from "lucide-react";
 import { formatIstDateTime } from "@/lib/time/ist";
+import { useCrmRealtime } from "@/hooks/useCrmRealtime";
+import type { ArtistSnapshot } from "@/lib/data/crm-snapshots";
 import { PrivateMediaButton } from "./PrivateMediaButton";
 import { FeedbackBanner, type FeedbackState } from "./FeedbackBanner";
-import type { AppointmentStatus, TimeOffStatus } from "@/types/database";
+import { LiveSyncBar } from "./LiveSyncBar";
 
-interface ArtistAppointment {
-  id: string;
-  customer_id: string;
-  status: AppointmentStatus;
-  starts_at: string;
-  ends_at: string;
-  duration_minutes: number;
-  idea_description: string;
-  placement: string;
-  approximate_size: string;
-  consent_signed_at: string | null;
-  consent_health_declarations: Record<string, unknown> | null;
-  studios: { name: string; city: string };
-  services: { name: string };
-}
+const ARTIST_REALTIME_TABLES = ["appointments", "time_off", "work_records", "media"];
 
-interface CustomerCard {
-  customer_id: string;
-  customer_code: string;
-  full_name: string;
-  phone: string | null;
-}
-
-interface ArtistWorkRecord {
-  id: string;
-  appointment_id: string;
-  customer_id: string;
-  actual_duration_minutes: number;
-  amount_inr: number;
-  artist_notes: string | null;
-  customer_public_consent: boolean;
-  completed_at: string;
-  studios: { name: string };
-  services: { name: string };
-}
-
-interface ArtistTimeOff {
-  id: string;
-  starts_at: string;
-  ends_at: string;
-  reason: string | null;
-  status: TimeOffStatus;
-  studio_id: string | null;
-}
-
-interface StudioOption {
-  id: string;
-  name: string;
-  city: string;
-}
-
-interface MediaItem {
-  id: string;
-  appointment_id: string | null;
-  work_record_id: string | null;
-  kind: string;
-}
-
-interface ArtistDashboardProps {
+interface ArtistDashboardProps extends ArtistSnapshot {
   artistCode: string;
-  appointments: ArtistAppointment[];
-  customerCards: CustomerCard[];
-  workRecords: ArtistWorkRecord[];
-  timeOffs: ArtistTimeOff[];
-  studios: StudioOption[];
-  mediaItems: MediaItem[];
 }
 
 export function ArtistDashboard({
   artistCode,
-  appointments,
-  customerCards,
-  workRecords,
-  timeOffs,
-  studios,
-  mediaItems,
+  appointments: initialAppointments,
+  customerCards: initialCustomerCards,
+  workRecords: initialWorkRecords,
+  timeOffs: initialTimeOffs,
+  studios: initialStudios,
+  mediaItems: initialMediaItems,
 }: ArtistDashboardProps) {
-  const router = useRouter();
+  const initialSnapshot = useMemo<ArtistSnapshot>(
+    () => ({
+      appointments: initialAppointments,
+      customerCards: initialCustomerCards,
+      workRecords: initialWorkRecords,
+      timeOffs: initialTimeOffs,
+      studios: initialStudios,
+      mediaItems: initialMediaItems,
+    }),
+    [
+      initialAppointments,
+      initialCustomerCards,
+      initialWorkRecords,
+      initialTimeOffs,
+      initialStudios,
+      initialMediaItems,
+    ]
+  );
+
+  const {
+    data: snapshot,
+    syncNow,
+    isSyncing,
+    lastSyncedAt,
+    realtimeStatus,
+    liveNotice,
+    dismissNotice,
+  } = useCrmRealtime<ArtistSnapshot>({
+    role: "artist",
+    initialData: initialSnapshot,
+    tables: ARTIST_REALTIME_TABLES,
+    pollIntervalMs: 4000,
+    getChangeSummary: (prev, next) => {
+      if (next.appointments.length > prev.appointments.length) {
+        return "New appointment assigned to your calendar.";
+      }
+      const prevSigned = prev.appointments.filter((a) => a.consent_signed_at).length;
+      const nextSigned = next.appointments.filter((a) => a.consent_signed_at).length;
+      if (nextSigned > prevSigned) {
+        return "Customer consent signed for an upcoming session.";
+      }
+      return "Your schedule or time-off status updated.";
+    },
+  });
+
+  const {
+    appointments,
+    customerCards,
+    workRecords,
+    timeOffs,
+    studios,
+    mediaItems,
+  } = snapshot;
   const [completingId, setCompletingId] = useState<string | null>(null);
   const [durationMinutes, setDurationMinutes] = useState(90);
   const [amountInr, setAmountInr] = useState(0);
@@ -157,7 +148,7 @@ export function ArtistDashboard({
         setCompletingId(null);
         setArtistNotes("");
         setPhotos(null);
-        router.refresh();
+        await syncNow();
       }
     } catch {
       setFeedback({ type: "error", text: "Network error." });
@@ -195,7 +186,7 @@ export function ArtistDashboard({
           text: "Holiday / block-time request submitted for admin approval.",
         });
         setToReason("");
-        router.refresh();
+        await syncNow();
       }
     } catch {
       setFeedback({ type: "error", text: "Network error." });
@@ -212,7 +203,7 @@ export function ArtistDashboard({
     });
     if (res.ok) {
       setFeedback({ type: "success", text: "Time-off request withdrawn." });
-      router.refresh();
+      await syncNow();
     } else {
       setFeedback({ type: "error", text: "Could not withdraw time-off request." });
     }
@@ -220,6 +211,15 @@ export function ArtistDashboard({
 
   return (
     <div className="space-y-8">
+      <LiveSyncBar
+        realtimeStatus={realtimeStatus}
+        lastSyncedAt={lastSyncedAt}
+        isSyncing={isSyncing}
+        onSyncNow={() => syncNow()}
+        liveNotice={liveNotice}
+        onDismissNotice={dismissNotice}
+      />
+
       {/* Artist Stats */}
       <section className="grid gap-4 sm:grid-cols-4">
         <div className="border border-ink-bone/15 bg-ink-surface p-4">
@@ -291,11 +291,10 @@ export function ArtistDashboard({
                           {appt.status.replace("_", " ")}
                         </span>
                         <span
-                          className={`border px-2 py-0.5 font-mono text-[11px] uppercase ${
-                            appt.consent_signed_at
+                          className={`border px-2 py-0.5 font-mono text-[11px] uppercase ${appt.consent_signed_at
                               ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-300"
                               : "border-amber-400/50 bg-amber-950/40 text-amber-200"
-                          }`}
+                            }`}
                         >
                           {appt.consent_signed_at
                             ? "Consent Signed"

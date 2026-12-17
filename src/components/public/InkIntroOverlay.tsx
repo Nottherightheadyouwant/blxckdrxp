@@ -14,22 +14,11 @@ interface InkIntroOverlayProps {
   onComplete: () => void;
 }
 
-const SESSION_KEY = "bd_intro_played_v7";
-
-function isBrowserReload(): boolean {
-  try {
-    const entries = performance.getEntriesByType(
-      "navigation"
-    ) as PerformanceNavigationTiming[];
-    return entries[0]?.type === "reload";
-  } catch {
-    return false;
-  }
-}
+const SESSION_KEY = "bd_intro_played_v8";
 
 /**
- * Full-screen editorial Intro Page (< 2.4s, skippable):
- * 1. Smooth SVG ink teardrop falls to center and reveals the aligned droplet + enlarged wordmark.
+ * Full-screen editorial Intro Page (~1.35s, skippable, once per session):
+ * 1. Smooth SVG ink teardrop falls to center and reveals the aligned droplet + wordmark.
  * 2. A fresh ink teardrop gathers & drops from the droplet's tip while the yellow intro
  *    page sweeps upward with its sculpted ink-drip bottom edge.
  */
@@ -61,12 +50,8 @@ export function InkIntroOverlay({
     ).matches;
     const isReplay = forceReplayToken > 0;
     const alreadyPlayed = sessionStorage.getItem(SESSION_KEY) === "1";
-    const reloaded = isBrowserReload();
 
-    if (
-      !logoExists ||
-      (!isReplay && (prefersReduced || (alreadyPlayed && !reloaded)))
-    ) {
+    if (!logoExists || (!isReplay && (prefersReduced || alreadyPlayed))) {
       setVisible(false);
       onCompleteRef.current();
       return;
@@ -105,7 +90,7 @@ export function InkIntroOverlay({
       onCompleteRef.current();
     };
 
-    const safetyTimer = window.setTimeout(finish, 3400);
+    const safetyTimer = window.setTimeout(finish, 1850);
 
     const ctx = gsap.context(() => {
       gsap.set(pageEl, { yPercent: 0 });
@@ -123,43 +108,43 @@ export function InkIntroOverlay({
         },
       });
 
-      // 1. Initial ink teardrop drops & expands into the droplet logo + wordmark
+      // 1. Snappy initial ink teardrop & logo reveal
       tl.to(dropEl, {
         y: 0,
         scaleY: 0.9,
-        duration: 0.4,
+        duration: 0.25,
         ease: "power3.in",
       })
-        .to(dropEl, { scale: 0.3, opacity: 0, duration: 0.08 })
+        .to(dropEl, { scale: 0.3, opacity: 0, duration: 0.06 })
         .fromTo(
           splashEl,
           { scale: 0.2, opacity: 0.85 },
-          { scale: 2.1, opacity: 0, duration: 0.5, ease: "power2.out" },
-          "-=0.08"
+          { scale: 2.0, opacity: 0, duration: 0.32, ease: "power2.out" },
+          "-=0.06"
         )
         .to(
           logoEl,
           {
             clipPath: "circle(78% at 50% 50%)",
             scale: 1,
-            duration: 0.6,
+            duration: 0.38,
             ease: "power3.out",
           },
-          "-=0.45"
+          "-=0.28"
         )
         .to(
           wordmarkEl,
-          { y: 0, opacity: 1, duration: 0.35, ease: "power2.out" },
-          "-=0.3"
+          { y: 0, opacity: 1, duration: 0.22, ease: "power2.out" },
+          "-=0.2"
         )
-        // 2. Ink drop gathers at the droplet's tip and drops while the intro page lifts upward
+        // 2. Teardrop drops & intro page sweeps upward cleanly
         .to(tipDropEl, {
           scale: 1,
           opacity: 1,
-          duration: 0.26,
+          duration: 0.16,
           ease: "power2.out",
         })
-        .addLabel("lift", "+=0.05")
+        .addLabel("lift", "+=0.03")
         .call(() => onTransitionStartRef.current?.(), [], "lift")
         .to(
           tipDropEl,
@@ -168,24 +153,24 @@ export function InkIntroOverlay({
             scaleX: 0.8,
             scaleY: 1.25,
             opacity: 0,
-            duration: 0.42,
+            duration: 0.28,
             ease: "power2.in",
           },
           "lift"
         )
         .to(
           waveEl,
-          { scaleY: 1.3, duration: 0.45, ease: "power2.in" },
+          { scaleY: 1.3, duration: 0.28, ease: "power2.in" },
           "lift"
         )
         .to(
           pageEl,
           {
             yPercent: -116,
-            duration: 0.82,
+            duration: 0.52,
             ease: "power4.inOut",
           },
-          "lift+=0.08"
+          "lift+=0.05"
         );
     }, pageRef);
 
@@ -212,7 +197,12 @@ export function InkIntroOverlay({
       ref={pageRef}
       role="dialog"
       aria-label="Black Drop Tattoo Art intro"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-ink-yellow px-6 py-10 text-ink-black will-change-transform"
+      onClick={() => {
+        sessionStorage.setItem(SESSION_KEY, "1");
+        setVisible(false);
+        onCompleteRef.current();
+      }}
+      className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-between bg-ink-yellow px-6 py-10 text-ink-black will-change-transform"
     >
       {/* Top bar */}
       <div className="flex w-full max-w-6xl items-center justify-between font-mono text-[11px] uppercase tracking-[0.22em] text-ink-black/75">

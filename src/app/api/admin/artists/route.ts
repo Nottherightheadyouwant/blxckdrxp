@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import {
   generateOneTimePassword,
@@ -101,6 +102,9 @@ export async function POST(request: Request) {
     await admin.from("working_hours").insert(rows);
   }
 
+  revalidateTag("public-catalog");
+  revalidatePath("/");
+
   return NextResponse.json(
     {
       ok: true,
@@ -160,6 +164,8 @@ export async function PATCH(request: Request) {
         .update({ is_active: parsed.data.isActive })
         .eq("id", artist.profile_id);
     }
+    revalidateTag("public-catalog");
+    revalidatePath("/");
     return NextResponse.json({ ok: true });
   }
 

@@ -1,61 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Calendar, ShieldAlert, Sparkles } from "lucide-react";
 import { formatIstDateTime } from "@/lib/time/ist";
+import { useCrmRealtime } from "@/hooks/useCrmRealtime";
+import type { CustomerSnapshot } from "@/lib/data/crm-snapshots";
 import { PrivateMediaButton } from "./PrivateMediaButton";
 import { FeedbackBanner, type FeedbackState } from "./FeedbackBanner";
+import { LiveSyncBar } from "./LiveSyncBar";
 import { DeletionRequestForm } from "@/components/privacy/DeletionRequestForm";
-import type { AppointmentStatus, ProfileRow } from "@/types/database";
+import type { ProfileRow } from "@/types/database";
 
-interface CustomerAppointmentItem {
-  id: string;
-  status: AppointmentStatus;
-  starts_at: string;
-  ends_at: string;
-  duration_minutes: number;
-  idea_description: string;
-  placement: string;
-  approximate_size: string;
-  proposed_starts_at: string | null;
-  proposed_ends_at: string | null;
-  cancellation_reason: string | null;
-  consent_signed_at: string | null;
-  consent_signature_name: string | null;
-  artists: { display_name: string; artist_code: string };
-  studios: { name: string; city: string; address: string };
-  services: { name: string };
-}
+const CUSTOMER_REALTIME_TABLES = ["appointments", "work_records", "media"];
 
-interface CustomerWorkRecordItem {
-  id: string;
-  actual_duration_minutes: number;
-  amount_inr: number;
-  artist_notes: string | null;
-  customer_public_consent: boolean;
-  completed_at: string;
-  artists: { display_name: string };
-  studios: { name: string };
-  services: { name: string };
-}
-
-interface MediaItem {
-  id: string;
-  kind: string;
-  appointment_id?: string | null;
-  work_record_id?: string | null;
-  caption: string | null;
-}
-
-interface CustomerDashboardProps {
+interface CustomerDashboardProps extends CustomerSnapshot {
   profile: ProfileRow;
   customerCode: string;
-  appointments: CustomerAppointmentItem[];
-  workRecords: CustomerWorkRecordItem[];
-  referenceMedia: MediaItem[];
-  workMedia: MediaItem[];
 }
 
 const AFTERCARE_STEPS = [
@@ -69,12 +30,44 @@ const AFTERCARE_STEPS = [
 export function CustomerDashboard({
   profile,
   customerCode,
-  appointments,
-  workRecords,
-  referenceMedia,
-  workMedia,
+  appointments: initialAppointments,
+  workRecords: initialWorkRecords,
+  referenceMedia: initialReferenceMedia,
+  workMedia: initialWorkMedia,
 }: CustomerDashboardProps) {
-  const router = useRouter();
+  const initialSnapshot = useMemo<CustomerSnapshot>(
+    () => ({
+      appointments: initialAppointments,
+      workRecords: initialWorkRecords,
+      referenceMedia: initialReferenceMedia,
+      workMedia: initialWorkMedia,
+    }),
+    [
+      initialAppointments,
+      initialWorkRecords,
+      initialReferenceMedia,
+      initialWorkMedia,
+    ]
+  );
+
+  const {
+    data: snapshot,
+    syncNow,
+    isSyncing,
+    lastSyncedAt,
+    realtimeStatus,
+    liveNotice,
+    dismissNotice,
+  } = useCrmRealtime<CustomerSnapshot>({
+    role: "customer",
+    initialData: initialSnapshot,
+    tables: CUSTOMER_REALTIME_TABLES,
+    pollIntervalMs: 4000,
+    getChangeSummary: () => "Your appointment status or studio history updated.",
+  });
+
+  const { appointments, workRecords, referenceMedia, workMedia } = snapshot;
+
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [cancelReasonById, setCancelReasonById] = useState<Record<string, string>>({});
@@ -95,7 +88,7 @@ export function CustomerDashboard({
         setFeedback({ type: "error", text: data.error || "Action failed." });
       } else {
         setFeedback({ type: "success", text: "Appointment updated." });
-        router.refresh();
+        await syncNow();
       }
     } catch {
       setFeedback({ type: "error", text: "Network error." });
@@ -113,6 +106,15 @@ export function CustomerDashboard({
 
   return (
     <div className="space-y-8">
+      <LiveSyncBar
+        realtimeStatus={realtimeStatus}
+        lastSyncedAt={lastSyncedAt}
+        isSyncing={isSyncing}
+        onSyncNow={() => syncNow()}
+        liveNotice={liveNotice}
+        onDismissNotice={dismissNotice}
+      />
+
       {/* Identity & Quick Action */}
       <section className="grid gap-4 border border-ink-bone/15 bg-ink-surface p-5 sm:grid-cols-3 sm:items-center">
         <div className="sm:col-span-2">
@@ -195,11 +197,10 @@ export function CustomerDashboard({
 
                     <Link
                       href={`/customer/consent/${appt.id}`}
-                      className={`px-4 py-2 font-mono text-xs font-bold uppercase ${
-                        appt.consent_signed_at
+                      className={`px-4 py-2 font-mono text-xs font-bold uppercase ${appt.consent_signed_at
                           ? "border border-ink-bone/25 text-ink-bone hover:border-ink-yellow"
                           : "bg-ink-yellow text-ink-black hover:bg-ink-yellow-deep"
-                      }`}
+                        }`}
                     >
                       {appt.consent_signed_at
                         ? "View Signed Consent"

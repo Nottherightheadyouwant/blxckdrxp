@@ -26,6 +26,7 @@ class ResendOrConsoleEmailProvider implements EmailProvider {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
         },
+        signal: AbortSignal.timeout(3000),
         body: JSON.stringify({
           from,
           to: [message.to],

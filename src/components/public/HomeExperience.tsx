@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
@@ -348,13 +349,16 @@ export function HomeExperience({
                 className="group border border-ink-black/25 bg-ink-bone text-ink-black"
               >
                 <div className="grid sm:grid-cols-5">
-                  <div className="sm:col-span-2 overflow-hidden bg-ink-black">
+                  <div className="sm:col-span-2 relative aspect-[4/5] overflow-hidden bg-ink-black">
                     {artist.portraitPath ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <Image
                         src={artist.portraitPath}
                         alt={artist.displayName}
-                        className={`h-full w-full object-cover aspect-[4/5] transition duration-500 group-hover:scale-[1.03] ${
+                        fill
+                        sizes="(max-width: 640px) 95vw, 280px"
+                        quality={80}
+                        loading="lazy"
+                        className={`object-cover transition duration-500 group-hover:scale-[1.03] ${
                           artist.slug === "mehul-chauhan"
                             ? "object-[36%_18%]"
                             : "object-[50%_18%]"
@@ -535,23 +539,29 @@ export function HomeExperience({
                     {piece.imageUrl ? (
                       <>
                         {piece.stencilUrl && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <Image
                             src={piece.stencilUrl}
                             alt={`Stencil for ${piece.caption ?? "tattoo piece"}`}
-                            className="absolute inset-0 h-full w-full object-cover opacity-90"
+                            fill
+                            sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 31vw"
+                            quality={72}
+                            loading="lazy"
+                            className="object-cover opacity-90"
                           />
                         )}
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
+                        <Image
                           src={piece.imageUrl}
                           alt={piece.caption ?? "Studio tattoo work"}
+                          fill
+                          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 31vw"
+                          quality={78}
+                          loading="lazy"
                           style={{
                             clipPath: isRevealed
                               ? "inset(0 0 0% 0)"
                               : "inset(0 0 100% 0)",
                           }}
-                          className="gallery-photo-reveal relative z-10 h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.03]"
+                          className="gallery-photo-reveal relative z-10 object-cover object-center transition-transform duration-700 group-hover:scale-[1.03]"
                         />
                       </>
                     ) : (
@@ -777,11 +787,10 @@ export function HomeExperience({
                   </div>
 
                   <div className="border-t border-ink-bone/15">
-                    <iframe
+                    <LazyStudioMap
                       title={`${studio.name} Map`}
                       src={mapEmbedSrc}
-                      loading="lazy"
-                      className="h-56 w-full border-0 grayscale contrast-125"
+                      studioCity={studio.city}
                     />
                     <div className="flex items-center justify-between bg-ink-black px-5 py-3">
                       <a
@@ -888,6 +897,61 @@ export function HomeExperience({
           </div>
         </div>
       </footer>
+    </div>
+  );
+}
+
+function LazyStudioMap({
+  title,
+  src,
+  studioCity,
+}: {
+  title: string;
+  src: string;
+  studioCity: string;
+}) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [shouldLoad, setShouldLoad] = useState(false);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || shouldLoad) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldLoad(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "450px" }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shouldLoad]);
+
+  return (
+    <div
+      ref={hostRef}
+      className="h-56 w-full bg-ink-black/70 flex items-center justify-center"
+    >
+      {shouldLoad ? (
+        <iframe
+          title={title}
+          src={src}
+          loading="lazy"
+          className="h-56 w-full border-0 grayscale contrast-125"
+        />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setShouldLoad(true)}
+          className="border border-ink-bone/20 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-ink-muted hover:border-ink-yellow hover:text-ink-yellow"
+        >
+          Load {studioCity} Map
+        </button>
+      )}
     </div>
   );
 }

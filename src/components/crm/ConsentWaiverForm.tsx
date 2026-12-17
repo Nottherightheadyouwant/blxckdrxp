@@ -3,10 +3,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Eraser, FileCheck2, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Eraser, FileCheck2, Printer, ShieldAlert } from "lucide-react";
 import { formatIstDateTime } from "@/lib/time/ist";
 
-interface ConsentWaiverFormProps {
+export interface ConsentWaiverFormProps {
+  portalMode?: "customer" | "admin";
   appointmentId: string;
   customerName: string;
   customerCode: string;
@@ -18,10 +19,40 @@ interface ConsentWaiverFormProps {
   existingSignatureName: string | null;
   existingSignatureData: string | null;
   existingVersion: string | null;
+  existingIp?: string | null;
   existingDeclarations: Record<string, unknown> | null;
 }
 
+const DECLARATION_ITEMS = [
+  {
+    key: "ageAndSobrietyConfirmed",
+    title: "Age & Sobriety",
+    body: "Confirmed 18+ years old with valid government photo ID, and not under the influence of alcohol or non-prescribed drugs.",
+  },
+  {
+    key: "permanenceAndVariationAccepted",
+    title: "Permanence & Natural Variation",
+    body: "Understands tattooing is permanent, skin tone and anatomy affect healed appearance, and approves design, spelling, and placement before starting.",
+  },
+  {
+    key: "medicalRisksAcknowledged",
+    title: "Procedural Risks",
+    body: "Acknowledges risks including localized swelling, redness, bruising, lightheadedness, infection if aftercare is neglected, allergic reaction, and keloid/scarring.",
+  },
+  {
+    key: "healthConditionsDisclosed",
+    title: "Health Disclosure",
+    body: "Confirmed no undisclosed conditions impairing healing or clotting and committed to informing the artist of any changes prior to session.",
+  },
+  {
+    key: "aftercareResponsibilityAccepted",
+    title: "Aftercare Responsibility",
+    body: "Agreed to follow studio aftercare guidance and understands healing depends on proper post-session care.",
+  },
+] as const;
+
 export function ConsentWaiverForm({
+  portalMode = "customer",
   appointmentId,
   customerName,
   customerCode,
@@ -33,11 +64,28 @@ export function ConsentWaiverForm({
   existingSignatureName,
   existingSignatureData,
   existingVersion,
+  existingIp,
   existingDeclarations,
 }: ConsentWaiverFormProps) {
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
+
+  const [signedRecord, setSignedRecord] = useState<{
+    signedAt: string | null;
+    signatureName: string | null;
+    signatureData: string | null;
+    version: string | null;
+    ip: string | null;
+    declarations: Record<string, unknown> | null;
+  }>({
+    signedAt: existingSignedAt,
+    signatureName: existingSignatureName,
+    signatureData: existingSignatureData,
+    version: existingVersion,
+    ip: existingIp ?? null,
+    declarations: existingDeclarations,
+  });
 
   const [hasDrawn, setHasDrawn] = useState(false);
   const [signatureName, setSignatureName] = useState(customerName);
@@ -51,9 +99,13 @@ export function ConsentWaiverForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const backHref = portalMode === "admin" ? "/admin" : "/customer";
+  const backLabel =
+    portalMode === "admin" ? "Back to Admin CRM" : "Back to Customer Portal";
+
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || existingSignedAt) return;
+    if (!canvas || signedRecord.signedAt) return;
 
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const rect = canvas.getBoundingClientRect();
@@ -68,7 +120,7 @@ export function ConsentWaiverForm({
     ctx.lineWidth = 2.2;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-  }, [existingSignedAt]);
+  }, [signedRecord.signedAt]);
 
   function getPoint(e: React.PointerEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current!;
@@ -129,7 +181,7 @@ export function ConsentWaiverForm({
     setSubmitting(true);
 
     try {
-      const res = await fetch("/api/customer/consent", {
+      const res = await fetch(`/api/consent/${appointmentId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -145,13 +197,34 @@ export function ConsentWaiverForm({
         }),
       });
 
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        appointment?: {
+          consent_signed_at: string;
+          consent_signature_name: string;
+          consent_signature_data: string;
+          consent_version: string;
+          consent_health_declarations: Record<string, unknown> | null;
+        };
+      };
+
       if (!res.ok) {
         setError(data.error || "Could not submit signed consent form.");
         setSubmitting(false);
         return;
       }
 
+      if (data.appointment) {
+        setSignedRecord({
+          signedAt: data.appointment.consent_signed_at,
+          signatureName: data.appointment.consent_signature_name,
+          signatureData: data.appointment.consent_signature_data,
+          version: data.appointment.consent_version,
+          ip: null,
+          declarations: data.appointment.consent_health_declarations,
+        });
+      }
+      setSubmitting(false);
       router.refresh();
     } catch {
       setError("Network error submitting consent form.");
@@ -159,77 +232,126 @@ export function ConsentWaiverForm({
     }
   }
 
-  if (existingSignedAt) {
+  if (signedRecord.signedAt) {
     const notes =
-      typeof existingDeclarations?.medicalNotes === "string"
-        ? existingDeclarations.medicalNotes
+      typeof signedRecord.declarations?.medicalNotes === "string"
+        ? signedRecord.declarations.medicalNotes
         : null;
+    const collectedBy =
+      typeof signedRecord.declarations?.collectedByRole === "string"
+        ? signedRecord.declarations.collectedByRole
+        : "customer";
 
     return (
       <div className="border border-emerald-500/45 bg-ink-surface p-5 sm:p-8 space-y-5">
-        <div className="inline-flex items-center gap-2 bg-emerald-500/20 px-3 py-1 font-mono text-xs uppercase tracking-wider text-emerald-300">
-          <CheckCircle2 className="h-4 w-4" />
-          Pre-Visit Consent Signed
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-2 bg-emerald-500/20 px-3 py-1 font-mono text-xs uppercase tracking-wider text-emerald-300">
+            <CheckCircle2 className="h-4 w-4" />
+            Pre-Visit Consent Signed
+          </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="print:hidden inline-flex items-center gap-1.5 border border-ink-bone/25 px-3 py-1.5 font-mono text-xs uppercase text-ink-bone hover:border-ink-yellow hover:text-ink-yellow"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Print / Save PDF
+          </button>
         </div>
 
-        <h2 className="font-display text-3xl font-extrabold uppercase">
+        <h1 className="font-display text-3xl font-extrabold uppercase">
           Signed Risk &amp; Consent Record
-        </h2>
+        </h1>
 
         <div className="grid gap-3 border border-ink-bone/15 bg-ink-black p-4 font-mono text-xs sm:grid-cols-2">
           <div>
-            <span className="text-ink-muted block">Signed By</span>
+            <span className="text-ink-muted block">Client &amp; Signed Name</span>
             <strong className="text-ink-bone">
-              {existingSignatureName} ({customerCode})
+              {customerName} ({customerCode}) · Signed as {signedRecord.signatureName}
             </strong>
           </div>
           <div>
             <span className="text-ink-muted block">Signed At (IST)</span>
             <strong className="text-ink-yellow">
-              {formatIstDateTime(existingSignedAt)}
+              {formatIstDateTime(signedRecord.signedAt)}
             </strong>
           </div>
           <div>
             <span className="text-ink-muted block">Appointment</span>
             <span>
-              {serviceName} with {artistName}
+              {serviceName} with {artistName} · {studioName}
             </span>
           </div>
           <div>
-            <span className="text-ink-muted block">Form Version</span>
-            <span>{existingVersion ?? "v1"}</span>
+            <span className="text-ink-muted block">Appointment Slot (IST)</span>
+            <span>{formatIstDateTime(startsAtIso)}</span>
           </div>
+          <div>
+            <span className="text-ink-muted block">Form Version &amp; Mode</span>
+            <span>
+              {signedRecord.version ?? "v1"} · Recorded via {collectedBy}
+            </span>
+          </div>
+          {portalMode === "admin" && (
+            <div>
+              <span className="text-ink-muted block">Recorded Client IP</span>
+              <span>{signedRecord.ip ?? "Not captured"}</span>
+            </div>
+          )}
         </div>
 
-        {notes && (
-          <div className="border border-ink-bone/15 bg-ink-black p-4 text-xs">
-            <p className="font-mono uppercase text-ink-muted">
-              Disclosed Health / Allergy Notes
-            </p>
-            <p className="mt-1 text-ink-bone">{notes}</p>
-          </div>
-        )}
+        <div className="border border-ink-bone/15 bg-ink-black p-4 space-y-2.5">
+          <p className="font-mono text-xs uppercase text-ink-yellow">
+            Confirmed Risk &amp; Health Acknowledgements
+          </p>
+          <ul className="space-y-2 text-xs text-ink-bone/90">
+            {DECLARATION_ITEMS.map((item) => {
+              const accepted = Boolean(signedRecord.declarations?.[item.key] ?? true);
+              return (
+                <li key={item.key} className="flex items-start gap-2">
+                  <CheckCircle2
+                    className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                      accepted ? "text-emerald-400" : "text-ink-muted"
+                    }`}
+                  />
+                  <span>
+                    <strong>{item.title}:</strong> {item.body}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
 
-        {existingSignatureData && (
+        <div className="border border-ink-bone/15 bg-ink-black p-4 text-xs">
+          <p className="font-mono uppercase text-ink-muted">
+            Disclosed Health / Allergy Notes
+          </p>
+          <p className="mt-1 text-ink-bone">{notes || "None disclosed."}</p>
+        </div>
+
+        {signedRecord.signatureData && (
           <div>
             <p className="font-mono text-xs uppercase text-ink-muted mb-2">
               Captured Signature
             </p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={existingSignatureData}
+              src={signedRecord.signatureData}
               alt="Customer signature"
               className="h-28 w-auto border border-ink-bone/25 bg-ink-bone p-1"
             />
           </div>
         )}
 
-        <Link
-          href="/customer"
-          className="inline-block bg-ink-yellow px-5 py-3 font-display text-base font-bold uppercase text-ink-black"
-        >
-          Back to Customer Portal
-        </Link>
+        <div className="print:hidden flex flex-wrap gap-3">
+          <Link
+            href={backHref}
+            className="inline-block bg-ink-yellow px-5 py-3 font-display text-base font-bold uppercase text-ink-black hover:bg-ink-yellow-deep"
+          >
+            {backLabel}
+          </Link>
+        </div>
       </div>
     );
   }
@@ -239,7 +361,9 @@ export function ConsentWaiverForm({
       <div className="border border-ink-yellow/40 bg-ink-surface p-5 space-y-2">
         <div className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-ink-yellow">
           <ShieldAlert className="h-4 w-4" />
-          Required Before Studio Visit
+          {portalMode === "admin"
+            ? "Studio Desk Consent Collection"
+            : "Required Before Studio Visit"}
         </div>
         <h1 className="font-display text-3xl font-extrabold uppercase sm:text-4xl">
           Tattoo &amp; Piercing Risk &amp; Consent Form
@@ -436,7 +560,7 @@ export function ConsentWaiverForm({
           {submitting ? "Saving Signed Waiver..." : "Sign & Submit Consent Form"}
         </button>
         <Link
-          href="/customer"
+          href={backHref}
           className="inline-flex min-h-[48px] items-center justify-center border border-ink-bone/25 px-6 py-3 font-mono text-xs uppercase text-ink-bone hover:border-ink-yellow"
         >
           Back

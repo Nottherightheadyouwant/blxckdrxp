@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { unstable_cache } from "next/cache";
 import {
   GALLERY_WORKS_CONFIG,
   PUBLIC_ARTISTS_CONFIG,
@@ -63,6 +64,49 @@ export function publicAssetExists(publicRelativePath: string): boolean {
     return false;
   }
 }
+
+const fetchLivePublicCatalog = unstable_cache(
+  async () => {
+    const admin = getSupabaseAdmin();
+    const [
+      { data: studioRows },
+      { data: artistRows },
+      { data: artistStudioRows },
+      { data: serviceRows },
+      { data: mediaRows },
+    ] = await Promise.all([
+      admin.from("studios").select("*").eq("is_active", true).order("city"),
+      admin
+        .from("artists")
+        .select("*")
+        .eq("is_active", true)
+        .eq("is_public", true)
+        .order("artist_code"),
+      admin.from("artist_studios").select("artist_id, studio_id"),
+      admin
+        .from("services")
+        .select("*")
+        .eq("is_active", true)
+        .order("sort_order"),
+      admin
+        .from("media")
+        .select("*")
+        .eq("is_public", true)
+        .in("kind", ["gallery_tattoo", "stencil"])
+        .order("created_at", { ascending: false }),
+    ]);
+
+    return {
+      studioRows,
+      artistRows,
+      artistStudioRows,
+      serviceRows,
+      mediaRows,
+    };
+  },
+  ["public-catalog"],
+  { revalidate: 60, tags: ["public-catalog"] }
+);
 
 export async function getPublicCatalog(): Promise<{
   studios: PublicStudio[];
@@ -139,33 +183,13 @@ export async function getPublicCatalog(): Promise<{
 
   try {
     const admin = getSupabaseAdmin();
-    const [
-      { data: studioRows },
-      { data: artistRows },
-      { data: artistStudioRows },
-      { data: serviceRows },
-      { data: mediaRows },
-    ] = await Promise.all([
-      admin.from("studios").select("*").eq("is_active", true).order("city"),
-      admin
-        .from("artists")
-        .select("*")
-        .eq("is_active", true)
-        .eq("is_public", true)
-        .order("artist_code"),
-      admin.from("artist_studios").select("artist_id, studio_id"),
-      admin
-        .from("services")
-        .select("*")
-        .eq("is_active", true)
-        .order("sort_order"),
-      admin
-        .from("media")
-        .select("*")
-        .eq("is_public", true)
-        .in("kind", ["gallery_tattoo", "stencil"])
-        .order("created_at", { ascending: false }),
-    ]);
+    const {
+      studioRows,
+      artistRows,
+      artistStudioRows,
+      serviceRows,
+      mediaRows,
+    } = await fetchLivePublicCatalog();
 
     const studios: PublicStudio[] = (studioRows ?? []).map((s) => ({
       id: s.id,
@@ -248,25 +272,25 @@ export async function getPublicCatalog(): Promise<{
       dbGallery.length > 0
         ? dbGallery
         : GALLERY_WORKS_CONFIG.map((item) => {
-            const artist = item.artistSlug
-              ? artists.find((a) => a.slug === item.artistSlug)
-              : null;
-            const service = services.find((s) => s.slug === item.serviceSlug);
-            return {
-              id: item.id,
-              caption: item.caption,
-              artistId: artist?.id ?? null,
-              artistName: artist?.displayName ?? "Black Drop Studio",
-              artistSlug: artist?.slug ?? null,
-              serviceId: service?.id ?? null,
-              serviceName: service?.name ?? item.serviceSlug,
-              serviceSlug: service?.slug ?? item.serviceSlug,
-              imageUrl: publicAssetExists(item.imageUrl) ? item.imageUrl : null,
-              stencilUrl: publicAssetExists(item.stencilUrl)
-                ? item.stencilUrl
-                : null,
-            };
-          });
+          const artist = item.artistSlug
+            ? artists.find((a) => a.slug === item.artistSlug)
+            : null;
+          const service = services.find((s) => s.slug === item.serviceSlug);
+          return {
+            id: item.id,
+            caption: item.caption,
+            artistId: artist?.id ?? null,
+            artistName: artist?.displayName ?? "Black Drop Studio",
+            artistSlug: artist?.slug ?? null,
+            serviceId: service?.id ?? null,
+            serviceName: service?.name ?? item.serviceSlug,
+            serviceSlug: service?.slug ?? item.serviceSlug,
+            imageUrl: publicAssetExists(item.imageUrl) ? item.imageUrl : null,
+            stencilUrl: publicAssetExists(item.stencilUrl)
+              ? item.stencilUrl
+              : null,
+          };
+        });
 
     return {
       studios,

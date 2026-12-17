@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Calendar,
   Check,
   Clock,
+  Copy,
+  FileCheck2,
   FileText,
   ImagePlus,
   MessageCircle,
@@ -25,18 +27,20 @@ import {
   utcToIstTimeString,
 } from "@/lib/time/ist";
 import { buildWhatsAppDeepLink } from "@/lib/notifications/whatsapp";
+import { useCrmRealtime } from "@/hooks/useCrmRealtime";
+import type {
+  AdminAppointment,
+  AdminSnapshot,
+} from "@/lib/data/crm-snapshots";
 import { PrivateMediaButton } from "./PrivateMediaButton";
 import { FeedbackBanner, type FeedbackState } from "./FeedbackBanner";
+import { LiveSyncBar } from "./LiveSyncBar";
+import { AdminConsentModal } from "./AdminConsentModal";
 import type {
-  AppointmentStatus,
-  AuditLogRow,
-  MediaRow,
-  ServiceRow,
   StudioHoursMap,
+  ServiceRow,
   StudioRow,
-  TimeOffStatus,
   WeekdayKey,
-  WorkingHoursRow,
 } from "@/types/database";
 
 type AdminTab =
@@ -47,96 +51,20 @@ type AdminTab =
   | "studio_gallery"
   | "reports_audit";
 
-interface AdminAppointment {
-  id: string;
-  customer_id: string;
-  artist_id: string;
-  studio_id: string;
-  service_id: string;
-  has_artist_preference: boolean;
-  status: AppointmentStatus;
-  starts_at: string;
-  ends_at: string;
-  duration_minutes: number;
-  idea_description: string;
-  placement: string;
-  approximate_size: string;
-  proposed_starts_at: string | null;
-  proposed_ends_at: string | null;
-  cancellation_reason: string | null;
-  consent_signed_at: string | null;
-  consent_signature_name: string | null;
-  consent_health_declarations: Record<string, unknown> | null;
-  customers: {
-    customer_code: string;
-    profiles: { full_name: string; phone: string | null; email: string };
-  };
-  artists: { display_name: string; artist_code: string };
-  studios: { name: string; city: string };
-  services: { name: string };
-}
+const ADMIN_REALTIME_TABLES = [
+  "appointments",
+  "customers",
+  "artists",
+  "studios",
+  "services",
+  "working_hours",
+  "time_off",
+  "work_records",
+  "media",
+  "audit_log",
+];
 
-interface AdminCustomer {
-  id: string;
-  customer_code: string;
-  is_18_plus_confirmed: boolean;
-  is_walk_in: boolean;
-  admin_notes: string | null;
-  created_at: string;
-  profiles: {
-    id: string;
-    full_name: string;
-    email: string;
-    phone: string | null;
-    is_active: boolean;
-    deletion_status: string;
-  };
-}
-
-interface AdminArtist {
-  id: string;
-  artist_code: string;
-  slug: string;
-  display_name: string;
-  role_title: string;
-  specialties: string[];
-  is_public: boolean;
-  is_active: boolean;
-  profiles: { email: string; phone: string | null };
-}
-
-interface AdminTimeOff {
-  id: string;
-  artist_id: string;
-  starts_at: string;
-  ends_at: string;
-  reason: string | null;
-  status: TimeOffStatus;
-  artists: { display_name: string; artist_code: string };
-}
-
-interface WorkRecordSummary {
-  id: string;
-  appointment_id: string;
-  artist_id: string;
-  customer_id: string;
-  actual_duration_minutes: number;
-  amount_inr: number;
-  completed_at: string;
-}
-
-interface AdminDashboardProps {
-  appointments: AdminAppointment[];
-  customers: AdminCustomer[];
-  artists: AdminArtist[];
-  studios: StudioRow[];
-  services: ServiceRow[];
-  workingHours: WorkingHoursRow[];
-  timeOffs: AdminTimeOff[];
-  workRecords: WorkRecordSummary[];
-  mediaRows: MediaRow[];
-  auditLogs: AuditLogRow[];
-}
+type AdminDashboardProps = AdminSnapshot;
 
 const WEEKDAYS: { num: number; key: WeekdayKey; label: string }[] = [
   { num: 0, key: "sun", label: "Sun" },
@@ -149,21 +77,91 @@ const WEEKDAYS: { num: number; key: WeekdayKey; label: string }[] = [
 ];
 
 export function AdminDashboard({
-  appointments,
-  customers,
-  artists,
-  studios,
-  services,
-  workingHours,
-  timeOffs,
-  workRecords,
-  mediaRows,
-  auditLogs,
+  appointments: initialAppointments,
+  customers: initialCustomers,
+  artists: initialArtists,
+  studios: initialStudios,
+  services: initialServices,
+  workingHours: initialWorkingHours,
+  timeOffs: initialTimeOffs,
+  workRecords: initialWorkRecords,
+  mediaRows: initialMediaRows,
+  auditLogs: initialAuditLogs,
 }: AdminDashboardProps) {
-  const router = useRouter();
+  const initialSnapshot = useMemo<AdminSnapshot>(
+    () => ({
+      appointments: initialAppointments,
+      customers: initialCustomers,
+      artists: initialArtists,
+      studios: initialStudios,
+      services: initialServices,
+      workingHours: initialWorkingHours,
+      timeOffs: initialTimeOffs,
+      workRecords: initialWorkRecords,
+      mediaRows: initialMediaRows,
+      auditLogs: initialAuditLogs,
+    }),
+    [
+      initialAppointments,
+      initialCustomers,
+      initialArtists,
+      initialStudios,
+      initialServices,
+      initialWorkingHours,
+      initialTimeOffs,
+      initialWorkRecords,
+      initialMediaRows,
+      initialAuditLogs,
+    ]
+  );
+
+  const {
+    data: snapshot,
+    syncNow,
+    isSyncing,
+    lastSyncedAt,
+    realtimeStatus,
+    liveNotice,
+    dismissNotice,
+  } = useCrmRealtime<AdminSnapshot>({
+    role: "admin",
+    initialData: initialSnapshot,
+    tables: ADMIN_REALTIME_TABLES,
+    pollIntervalMs: 4000,
+    getChangeSummary: (prev, next) => {
+      if (next.appointments.length > prev.appointments.length) {
+        const diff = next.appointments.length - prev.appointments.length;
+        return `${diff} new booking ${diff === 1 ? "entry" : "entries"} received live.`;
+      }
+      const prevConsents = prev.appointments.filter((a) => a.consent_signed_at).length;
+      const nextConsents = next.appointments.filter((a) => a.consent_signed_at).length;
+      if (nextConsents > prevConsents) {
+        return "A customer just signed their pre-visit consent form.";
+      }
+      if (next.timeOffs.length > prev.timeOffs.length) {
+        return "New artist time-off request received.";
+      }
+      return "Live CRM data updated.";
+    },
+  });
+
+  const {
+    appointments,
+    customers,
+    artists,
+    studios,
+    services,
+    workingHours,
+    timeOffs,
+    workRecords,
+    mediaRows,
+    auditLogs,
+  } = snapshot;
+
   const [tab, setTab] = useState<AdminTab>("today");
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [tempSecretNotice, setTempSecretNotice] = useState<string | null>(null);
+  const [consentModalApptId, setConsentModalApptId] = useState<string | null>(null);
 
   // Appointment editor state
   const [editingApptId, setEditingApptId] = useState<string | null>(null);
@@ -306,7 +304,7 @@ export function AdminDashboard({
       text: "Appointment updated and notification queued.",
     });
     setEditingApptId(null);
-    router.refresh();
+    await syncNow();
   }
 
   async function handleCreateWalkIn(e: React.FormEvent) {
@@ -343,7 +341,7 @@ export function AdminDashboard({
     setWalkInEmail("");
     setWalkInPhone("");
     setWalkInNotes("");
-    router.refresh();
+    await syncNow();
   }
 
   async function handleCustomerPatch(
@@ -373,7 +371,7 @@ export function AdminDashboard({
     } else {
       setFeedback({ type: "success", text: "Customer notes updated." });
     }
-    router.refresh();
+    await syncNow();
   }
 
   async function handleAddArtist(e: React.FormEvent) {
@@ -411,7 +409,7 @@ export function AdminDashboard({
     setNewArtistName("");
     setNewArtistEmail("");
     setNewArtistPhone("");
-    router.refresh();
+    await syncNow();
   }
 
   async function handleArtistPatch(payload: Record<string, unknown>) {
@@ -437,7 +435,7 @@ export function AdminDashboard({
     } else {
       setFeedback({ type: "success", text: "Artist settings updated." });
     }
-    router.refresh();
+    await syncNow();
   }
 
   async function handleTimeOffReview(
@@ -451,7 +449,7 @@ export function AdminDashboard({
     });
     if (res.ok) {
       setFeedback({ type: "success", text: `Time-off request ${status}.` });
-      router.refresh();
+      await syncNow();
     } else {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       setFeedback({ type: "error", text: data.error || "Could not review time-off request." });
@@ -471,7 +469,7 @@ export function AdminDashboard({
     });
     if (res.ok) {
       setFeedback({ type: "success", text: `Updated ${studio.name} hours & contact.` });
-      router.refresh();
+      await syncNow();
     } else {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       setFeedback({ type: "error", text: data.error || "Could not update studio settings." });
@@ -496,7 +494,7 @@ export function AdminDashboard({
     });
     if (res.ok) {
       setFeedback({ type: "success", text: `Updated ${service.name}.` });
-      router.refresh();
+      await syncNow();
     } else {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       setFeedback({ type: "error", text: data.error || "Could not update service." });
@@ -527,7 +525,7 @@ export function AdminDashboard({
     setGalCaption("");
     setGalPhoto(null);
     setGalStencil(null);
-    router.refresh();
+    await syncNow();
   }
 
   async function toggleMediaPublic(mediaId: string, isPublic: boolean) {
@@ -545,7 +543,23 @@ export function AdminDashboard({
       type: "success",
       text: isPublic ? "Photo published to gallery." : "Photo set to private.",
     });
-    router.refresh();
+    await syncNow();
+  }
+
+  async function copyConsentLink(appointmentId: string) {
+    const link = `${window.location.origin}/customer/consent/${appointmentId}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setFeedback({
+        type: "success",
+        text: "Customer consent link copied to clipboard.",
+      });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: `Copy link manually: ${link}`,
+      });
+    }
   }
 
   function renderAppointmentCard(appt: AdminAppointment) {
@@ -553,7 +567,14 @@ export function AdminDashboard({
       (m) => m.appointment_id === appt.id && m.kind === "reference"
     );
     const waText = `Hi ${appt.customers.profiles.full_name} (${appt.customers.customer_code}), regarding your ${appt.services.name} appointment at ${appt.studios.name} on ${formatIstDateTime(appt.starts_at)} with ${appt.artists.display_name} — Black Drop Tattoo Art.`;
+    const waConsentText =
+      typeof window !== "undefined"
+        ? `Hi ${appt.customers.profiles.full_name} (${appt.customers.customer_code}), please sign your Black Drop Tattoo Art pre-visit risk & consent form before visiting: ${window.location.origin}/customer/consent/${appt.id}`
+        : "";
     const waLink = buildWhatsAppDeepLink(appt.customers.profiles.phone, waText);
+    const waConsentLink = waConsentText
+      ? buildWhatsAppDeepLink(appt.customers.profiles.phone, waConsentText)
+      : null;
 
     return (
       <article
@@ -570,11 +591,10 @@ export function AdminDashboard({
                 {appt.customers.customer_code}
               </span>
               <span
-                className={`border px-2 py-0.5 font-mono text-[10px] uppercase ${
-                  appt.consent_signed_at
+                className={`border px-2 py-0.5 font-mono text-[10px] uppercase ${appt.consent_signed_at
                     ? "border-emerald-500/40 bg-emerald-950/30 text-emerald-300"
                     : "border-amber-400/40 bg-amber-950/40 text-amber-200"
-                }`}
+                  }`}
               >
                 {appt.consent_signed_at ? "Consent Signed" : "Consent Pending"}
               </span>
@@ -598,6 +618,48 @@ export function AdminDashboard({
           </div>
 
           <div className="flex flex-wrap gap-2">
+            {appt.consent_signed_at ? (
+              <button
+                type="button"
+                onClick={() => setConsentModalApptId(appt.id)}
+                className="inline-flex items-center gap-1.5 border border-emerald-500/50 bg-emerald-950/35 px-3 py-1.5 font-mono text-xs uppercase text-emerald-200 hover:bg-emerald-900/40"
+              >
+                <FileCheck2 className="h-3.5 w-3.5" />
+                View Consent
+              </button>
+            ) : (
+              !["cancelled", "no_show", "completed"].includes(appt.status) && (
+                <>
+                  <Link
+                    href={`/admin/consent/${appt.id}`}
+                    className="inline-flex items-center gap-1.5 border border-amber-400/50 bg-amber-950/30 px-3 py-1.5 font-mono text-xs uppercase text-amber-200 hover:border-ink-yellow"
+                  >
+                    <FileCheck2 className="h-3.5 w-3.5" />
+                    Collect Consent
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => copyConsentLink(appt.id)}
+                    className="inline-flex items-center gap-1 border border-ink-bone/25 px-2.5 py-1.5 font-mono text-xs uppercase text-ink-bone hover:border-ink-yellow"
+                    title="Copy customer consent link"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Link
+                  </button>
+                  {waConsentLink && (
+                    <a
+                      href={waConsentLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 border border-amber-400/40 px-2.5 py-1.5 font-mono text-xs uppercase text-amber-200 hover:border-ink-yellow"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      Send Consent WA
+                    </a>
+                  )}
+                </>
+              )
+            )}
             {waLink && (
               <a
                 href={waLink}
@@ -800,6 +862,15 @@ export function AdminDashboard({
 
   return (
     <div className="w-full min-w-0 space-y-6">
+      <LiveSyncBar
+        realtimeStatus={realtimeStatus}
+        lastSyncedAt={lastSyncedAt}
+        isSyncing={isSyncing}
+        onSyncNow={() => syncNow()}
+        liveNotice={liveNotice}
+        onDismissNotice={dismissNotice}
+      />
+
       {/* Admin Navigation Tabs (horizontally scrollable on 390px mobile) */}
       <nav
         aria-label="Admin sections"
@@ -819,11 +890,10 @@ export function AdminDashboard({
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`inline-flex shrink-0 items-center gap-1.5 px-3.5 py-2.5 font-mono text-xs uppercase tracking-wider transition ${
-              tab === key
+            className={`inline-flex shrink-0 items-center gap-1.5 px-3.5 py-2.5 font-mono text-xs uppercase tracking-wider transition ${tab === key
                 ? "bg-ink-yellow font-bold text-ink-black"
                 : "border border-ink-bone/15 bg-ink-surface text-ink-bone hover:border-ink-yellow"
-            }`}
+              }`}
           >
             <Icon className="h-3.5 w-3.5" />
             {label}
@@ -884,11 +954,10 @@ export function AdminDashboard({
                   key={mode}
                   type="button"
                   onClick={() => setCalView(mode)}
-                  className={`px-3 py-1.5 font-mono text-xs uppercase ${
-                    calView === mode
+                  className={`px-3 py-1.5 font-mono text-xs uppercase ${calView === mode
                       ? "bg-ink-yellow font-bold text-ink-black"
                       : "border border-ink-bone/20 text-ink-bone"
-                  }`}
+                    }`}
                 >
                   {mode}
                 </button>
@@ -1019,12 +1088,32 @@ export function AdminDashboard({
                       </button>
                     </div>
 
-                    <p className="font-mono text-[11px] text-ink-muted">
-                      Appointments: {custAppts.length}
-                      {custAppts[0]
-                        ? ` · Latest: ${custAppts[0].services.name} (${formatIstDate(custAppts[0].starts_at)})`
-                        : ""}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-ink-muted">
+                      <span>
+                        Appointments: {custAppts.length}
+                        {custAppts[0]
+                          ? ` · Latest: ${custAppts[0].services.name} (${formatIstDate(custAppts[0].starts_at)})`
+                          : ""}
+                      </span>
+                      {custAppts[0] && (
+                        custAppts[0].consent_signed_at ? (
+                          <button
+                            type="button"
+                            onClick={() => setConsentModalApptId(custAppts[0].id)}
+                            className="border border-emerald-500/40 px-2 py-0.5 text-[10px] uppercase text-emerald-300 hover:border-ink-yellow"
+                          >
+                            View Latest Consent
+                          </button>
+                        ) : (
+                          <Link
+                            href={`/admin/consent/${custAppts[0].id}`}
+                            className="border border-amber-400/40 px-2 py-0.5 text-[10px] uppercase text-amber-200 hover:border-ink-yellow"
+                          >
+                            Collect Consent
+                          </Link>
+                        )
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -1578,6 +1667,11 @@ export function AdminDashboard({
           </section>
         </div>
       )}
+
+      <AdminConsentModal
+        appointmentId={consentModalApptId}
+        onClose={() => setConsentModalApptId(null)}
+      />
     </div>
   );
 }

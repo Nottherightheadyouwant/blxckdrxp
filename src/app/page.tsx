@@ -2,7 +2,7 @@ import React from "react";
 import { getPublicCatalog } from "@/lib/data/public-catalog";
 import { HomeExperience } from "@/components/public/HomeExperience";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function HomePage() {
   const catalog = await getPublicCatalog();

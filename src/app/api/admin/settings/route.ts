@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { getCurrentSessionContext } from "@/lib/auth/session";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -59,6 +60,8 @@ export async function PATCH(request: Request) {
       .update({ hours: data.hours, phone: data.phone ?? null })
       .eq("id", data.studioId);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    revalidateTag("public-catalog");
+    revalidatePath("/");
     return NextResponse.json({ ok: true });
   }
 
@@ -72,6 +75,8 @@ export async function PATCH(request: Request) {
       })
       .eq("id", data.serviceId);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    revalidateTag("public-catalog");
+    revalidatePath("/");
     return NextResponse.json({ ok: true });
   }
 
@@ -101,6 +106,8 @@ export async function PATCH(request: Request) {
     .update({ is_public: data.isPublic })
     .eq("id", data.mediaId);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  revalidateTag("public-catalog");
+  revalidatePath("/");
   return NextResponse.json({ ok: true });
 }
 
@@ -200,5 +207,7 @@ export async function POST(request: Request) {
     .single();
 
   if (dbErr) return NextResponse.json({ error: dbErr.message }, { status: 500 });
+  revalidateTag("public-catalog");
+  revalidatePath("/");
   return NextResponse.json({ ok: true, media: created }, { status: 201 });
 }
