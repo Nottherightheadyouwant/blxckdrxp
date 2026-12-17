@@ -1,0 +1,115 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+@theme inline {
+  --color-ink-black: var(--ink-black);
+  --color-ink-surface: var(--ink-surface);
+  --color-ink-surface-elevated: var(--ink-surface-elevated);
+  --color-ink-yellow: var(--ink-yellow);
+  --color-ink-yellow-deep: var(--ink-yellow-deep);
+  --color-ink-bone: var(--ink-bone);
+  --color-ink-muted: var(--ink-muted);
+
+  --font-display: var(--font-barlow-condensed), "Arial Narrow", sans-serif;
+  --font-body: var(--font-plus-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+html,
+body {
+  background-color: var(--ink-black);
+  color: var(--ink-bone);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Stencil paper subtle grid background */
+.stencil-paper-grid {
+  background-image:
+    linear-gradient(to right, var(--ink-stencil-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ink-stencil-grid) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Needle-fine border utility */
+.needle-border {
+  border: 1px solid var(--ink-border-dark);
+}
+
+.needle-border-light {
+  border: 1px solid var(--ink-border-light);
+}
+
+/* Film grain overlay */
+.film-grain-overlay {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-grain);
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+/* Stencil-to-finished gallery transition */
+.gallery-photo-reveal {
+  transition: clip-path var(--motion-stencil-reveal), opacity 600ms ease, transform 800ms ease;
+}
+
+/* Natural ink teardrop gathering & dropping from the droplet logo tip */
+@keyframes ink-teardrop-fall {
+  0% {
+    transform: translate(-50%, -2px) scale(0.35);
+    opacity: 0;
+  }
+  20% {
+    transform: translate(-50%, 0px) scale(0.85);
+    opacity: 1;
+  }
+  42% {
+    transform: translate(-50%, 3px) scale(1, 1.05);
+    opacity: 1;
+  }
+  78% {
+    transform: translate(-50%, 28px) scale(0.82, 1.25);
+    opacity: 0.9;
+  }
+  92% {
+    transform: translate(-50%, 34px) scale(0.7, 1.15);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -2px) scale(0.35);
+    opacity: 0;
+  }
+}
+
+.ink-teardrop-drop {
+  transform-origin: top center;
+  animation: ink-teardrop-fall 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .ink-drip-overlay {
+    display: none !important;
+  }
+}

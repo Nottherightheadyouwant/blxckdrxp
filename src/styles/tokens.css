@@ -1,0 +1,41 @@
+:root {
+  /* Core Ink Palette */
+  --ink-black: #0B0A09;
+  --ink-surface: #151311;
+  --ink-surface-elevated: #1E1B18;
+  /* Sampled directly from supplied /public/assets/logo-drop.jpg */
+  --ink-yellow: #FEC049;
+  --ink-yellow-deep: #E5A62E;
+  --ink-bone: #EDE6D6;
+  --ink-muted: #8A847A;
+
+  /* Hairlines & Surfaces */
+  --ink-border-dark: rgba(237, 230, 214, 0.14);
+  --ink-border-light: rgba(11, 10, 9, 0.16);
+  --ink-stencil-grid: rgba(138, 132, 122, 0.22);
+
+  /* Status Colors */
+  --status-pending: #F5B301;
+  --status-accepted: #5D9C76;
+  --status-reschedule: #D97724;
+  --status-completed: #EDE6D6;
+  --status-cancelled: #B84A39;
+
+  /* Radii & Spacing */
+  --radius-sharp: 2px;
+  --radius-pill: 9999px;
+
+  /* Z-index layers */
+  --z-base: 0;
+  --z-ink-bleed: 10;
+  --z-content: 20;
+  --z-grain: 30;
+  --z-navbar: 40;
+  --z-intro: 50;
+  --z-modal: 60;
+
+  /* Motion */
+  --motion-intro-max: 2400ms;
+  --motion-drip-duration: 3600ms;
+  --motion-stencil-reveal: 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}

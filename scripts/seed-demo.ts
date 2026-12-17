@@ -1,0 +1,372 @@
+/**
+ * Idempotent DEMO seed script for Black Drop Tattoo Art.
+ * Every demo customer, appointment, and placeholder media item is clearly labelled "DEMO".
+ *
+ * Usage:
+ *   NEXT_PUBLIC_SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run seed:demo
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { createClient } from "@supabase/supabase-js";
+
+const envPath = path.join(process.cwd(), ".env.local");
+if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
+  process.loadEnvFile(envPath);
+}
+import {
+  GALLERY_WORKS_CONFIG,
+  PUBLIC_ARTISTS_CONFIG,
+  SERVICES_CONFIG,
+  STUDIOS_CONFIG,
+} from "../src/config/studio-config";
+import {
+  addDaysToIstDate,
+  getIstTodayString,
+  istDateTimeToUtcIso,
+} from "../src/lib/time/ist";
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!url || !serviceKey) {
+  console.error(
+    "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY. Aborting seed."
+  );
+  process.exit(1);
+}
+
+const admin = createClient(url, serviceKey, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
+
+const DEMO_PASSWORD = process.env.DEMO_SEED_PASSWORD || "DemoInk#2026";
+
+async function ensureAuthUser(params: {
+  email: string;
+  password: string;
+  role: "admin" | "artist" | "customer";
+  fullName: string;
+  phone?: string;
+}): Promise<string> {
+  const { data: existingProfile } = await admin
+    .from("profiles")
+    .select("id")
+    .eq("email", params.email)
+    .maybeSingle();
+
+  if (existingProfile?.id) {
+    return existingProfile.id;
+  }
+
+  const { data: created, error } = await admin.auth.admin.createUser({
+    email: params.email,
+    password: params.password,
+    email_confirm: true,
+    app_metadata: { role: params.role },
+    user_metadata: { full_name: params.fullName },
+  });
+
+  if (error || !created.user) {
+    throw new Error(`Failed creating auth user ${params.email}: ${error?.message}`);
+  }
+
+  const { error: profErr } = await admin.from("profiles").insert({
+    id: created.user.id,
+    role: params.role,
+    email: params.email,
+    full_name: params.fullName,
+    phone: params.phone ?? null,
+    is_active: true,
+    must_change_password: false,
+    dpdp_consent_at: new Date().toISOString(),
+  });
+
+  if (profErr) {
+    throw new Error(`Failed creating profile ${params.email}: ${profErr.message}`);
+  }
+
+  return created.user.id;
+}
+
+async function run() {
+  console.log("=== Seeding Black Drop Tattoo Art (DEMO + Verified Studio Config) ===");
+
+  // 1. Studios
+  const studioIdsBySlug = new Map<string, string>();
+  for (const s of STUDIOS_CONFIG) {
+    const { data, error } = await admin
+      .from("studios")
+      .upsert(
+        {
+          slug: s.slug,
+          name: s.name,
+          address: s.address,
+          city: s.city,
+          latitude: s.coordinates.lat,
+          longitude: s.coordinates.lng,
+          phone: s.phone,
+          hours: s.defaultHours,
+          is_active: true,
+        },
+        { onConflict: "slug" }
+      )
+      .select("id")
+      .single();
+
+    if (error || !data) throw new Error(`Studio upsert error: ${error?.message}`);
+    studioIdsBySlug.set(s.slug, data.id);
+  }
+
+  // 2. Services
+  const serviceIdsBySlug = new Map<string, string>();
+  for (let i = 0; i < SERVICES_CONFIG.length; i++) {
+    const sv = SERVICES_CONFIG[i];
+    const { data, error } = await admin
+      .from("services")
+      .upsert(
+        {
+          slug: sv.slug,
+          name: sv.name,
+          default_duration_minutes: sv.defaultDurationMinutes,
+          sort_order: i + 1,
+          is_active: true,
+        },
+        { onConflict: "slug" }
+      )
+      .select("id")
+      .single();
+
+    if (error || !data) throw new Error(`Service upsert error: ${error?.message}`);
+    serviceIdsBySlug.set(sv.slug, data.id);
+  }
+
+  // 3. Admin account
+  await ensureAuthUser({
+    email: "admin@blackdroptattooart.com",
+    password: DEMO_PASSWORD,
+    role: "admin",
+    fullName: "DEMO Studio Admin",
+    phone: "9313022010",
+  });
+
+  // 4. Two verified artists (Akash Priydarshi & Mehul Chauhan)
+  const artistIdsBySlug = new Map<string, string>();
+  const artistDemoEmails: Record<string, string> = {
+    "akash-priydarshi": "akash.demo@blackdroptattooart.com",
+    "mehul-chauhan": "mehul.demo@blackdroptattooart.com",
+  };
+
+  for (const artistCfg of PUBLIC_ARTISTS_CONFIG) {
+    const profileId = await ensureAuthUser({
+      email: artistDemoEmails[artistCfg.slug],
+      password: DEMO_PASSWORD,
+      role: "artist",
+      fullName: artistCfg.displayName,
+    });
+
+    const { data: existingArtist } = await admin
+      .from("artists")
+      .select("id")
+      .eq("slug", artistCfg.slug)
+      .maybeSingle();
+
+    let artistId = existingArtist?.id;
+    if (!artistId) {
+      const { data: inserted, error } = await admin
+        .from("artists")
+        .insert({
+          profile_id: profileId,
+          artist_code: "", // generated by BD-A-01 trigger
+          slug: artistCfg.slug,
+          display_name: artistCfg.displayName,
+          role_title: artistCfg.roleTitle,
+          specialties: [...artistCfg.specialties],
+          portrait_path: artistCfg.portraitPath,
+          is_public: true,
+          is_active: true,
+        })
+        .select("id")
+        .single();
+      if (error || !inserted) {
+        throw new Error(`Artist insert error: ${error?.message}`);
+      }
+      artistId = inserted.id;
+    }
+
+    artistIdsBySlug.set(artistCfg.slug, artistId);
+
+    for (const [, studioId] of studioIdsBySlug) {
+      await admin
+        .from("artist_studios")
+        .upsert(
+          { artist_id: artistId, studio_id: studioId, is_primary: true },
+          { onConflict: "artist_id,studio_id" }
+        );
+
+      for (const day of [0, 1, 2, 3, 4, 5, 6]) {
+        await admin.from("working_hours").upsert(
+          {
+            artist_id: artistId,
+            studio_id: studioId,
+            day_of_week: day,
+            start_time: "11:00",
+            end_time: "20:00",
+            is_working: day !== 0,
+          },
+          { onConflict: "artist_id,studio_id,day_of_week" }
+        );
+      }
+    }
+  }
+
+  // 5. Demo Customers
+  const demoCustomers = [
+    {
+      email: "customer1.demo@example.com",
+      fullName: "DEMO Customer One",
+      phone: "9898000001",
+    },
+    {
+      email: "customer2.demo@example.com",
+      fullName: "DEMO Customer Two",
+      phone: "9898000002",
+    },
+  ];
+
+  const customerIds: string[] = [];
+  for (const c of demoCustomers) {
+    const profileId = await ensureAuthUser({
+      email: c.email,
+      password: DEMO_PASSWORD,
+      role: "customer",
+      fullName: c.fullName,
+      phone: c.phone,
+    });
+
+    const { data: existingCust } = await admin
+      .from("customers")
+      .select("id")
+      .eq("profile_id", profileId)
+      .maybeSingle();
+
+    if (existingCust?.id) {
+      customerIds.push(existingCust.id);
+    } else {
+      const { data: insertedCust, error } = await admin
+        .from("customers")
+        .insert({
+          profile_id: profileId,
+          customer_code: "", // generated by BD-C-00001 trigger
+          is_18_plus_confirmed: true,
+          is_walk_in: false,
+          admin_notes: "DEMO customer account for testing.",
+        })
+        .select("id")
+        .single();
+      if (error || !insertedCust) {
+        throw new Error(`Customer insert error: ${error?.message}`);
+      }
+      customerIds.push(insertedCust.id);
+    }
+  }
+
+  // 6. Demo Appointments (tomorrow & day after in IST)
+  const { count: existingApptCount } = await admin
+    .from("appointments")
+    .select("*", { count: "exact", head: true });
+
+  if ((existingApptCount ?? 0) === 0) {
+    const tomorrowIst = addDaysToIstDate(getIstTodayString(), 1);
+    const dayAfterIst = addDaysToIstDate(getIstTodayString(), 2);
+    const ahmedabadId = studioIdsBySlug.get("ahmedabad")!;
+    const mehsanaId = studioIdsBySlug.get("mehsana")!;
+    const akashId = artistIdsBySlug.get("akash-priydarshi")!;
+    const mehulId = artistIdsBySlug.get("mehul-chauhan")!;
+    const fineLineId = serviceIdsBySlug.get("fine-line")!;
+    const portraitId = serviceIdsBySlug.get("portraits")!;
+
+    await admin.from("appointments").insert([
+      {
+        customer_id: customerIds[0],
+        artist_id: akashId,
+        studio_id: ahmedabadId,
+        service_id: fineLineId,
+        has_artist_preference: true,
+        status: "pending",
+        starts_at: istDateTimeToUtcIso(tomorrowIst, "12:00"),
+        ends_at: istDateTimeToUtcIso(tomorrowIst, "13:30"),
+        idea_description: "[DEMO] Minimalist fine line geometric motif",
+        placement: "Inner forearm",
+        approximate_size: "3 x 2 inches",
+      },
+      {
+        customer_id: customerIds[1],
+        artist_id: mehulId,
+        studio_id: mehsanaId,
+        service_id: portraitId,
+        has_artist_preference: true,
+        status: "accepted",
+        starts_at: istDateTimeToUtcIso(dayAfterIst, "15:00"),
+        ends_at: istDateTimeToUtcIso(dayAfterIst, "18:00"),
+        idea_description: "[DEMO] Realism portrait study",
+        placement: "Upper arm",
+        approximate_size: "6 x 4 inches",
+      },
+    ]);
+  }
+
+  // 7. Public Gallery Pieces (real studio pieces + paired stencils)
+  const { count: existingMediaCount } = await admin
+    .from("media")
+    .select("*", { count: "exact", head: true })
+    .eq("is_public", true);
+
+  if ((existingMediaCount ?? 0) === 0) {
+    for (const item of GALLERY_WORKS_CONFIG) {
+      const artistId = item.artistSlug
+        ? (artistIdsBySlug.get(item.artistSlug) ?? null)
+        : null;
+      const serviceId = serviceIdsBySlug.get(item.serviceSlug) ?? null;
+
+      const { data: stencilRow } = await admin
+        .from("media")
+        .insert({
+          kind: "stencil",
+          bucket: "local-assets",
+          storage_path: item.stencilUrl,
+          mime_type: "image/png",
+          size_bytes: 1024,
+          artist_id: artistId,
+          service_id: serviceId,
+          is_public: true,
+          customer_consent_granted: true,
+        })
+        .select("id")
+        .single();
+
+      await admin.from("media").insert({
+        kind: "gallery_tattoo",
+        bucket: "local-assets",
+        storage_path: item.imageUrl,
+        mime_type: "image/jpeg",
+        size_bytes: 1024,
+        artist_id: artistId,
+        service_id: serviceId,
+        stencil_media_id: stencilRow?.id ?? null,
+        caption: item.caption,
+        is_public: true,
+        customer_consent_granted: true,
+      });
+    }
+  }
+
+  console.log("Seed complete. DEMO login password:", DEMO_PASSWORD);
+  console.log("Admin email: admin@blackdroptattooart.com");
+  console.log("Artists: akash.demo@blackdroptattooart.com, mehul.demo@blackdroptattooart.com");
+  console.log("Customers: customer1.demo@example.com, customer2.demo@example.com");
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
