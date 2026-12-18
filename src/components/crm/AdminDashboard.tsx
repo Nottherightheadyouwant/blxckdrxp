@@ -1051,7 +1051,9 @@ export function AdminDashboard({
 
             <div className="space-y-3">
               {filteredCustomers.map((c) => {
-                const custAppts = appointments.filter((a) => a.customer_id === c.id);
+                const custAppts = appointments
+                  .filter((a) => a.customer_id === c.id)
+                  .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
                 return (
                   <div
                     key={c.id}

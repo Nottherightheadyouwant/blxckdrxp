@@ -25,6 +25,7 @@ export function CrmShell({
 
   async function handleLogout() {
     setSigningOut(true);
+    window.dispatchEvent(new Event("bd-crm-logout"));
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();

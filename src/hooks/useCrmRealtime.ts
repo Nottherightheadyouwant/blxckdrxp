@@ -38,6 +38,7 @@ export function useCrmRealtime<TSnapshot>({
 
   const dataRef = useRef<TSnapshot>(initialData);
   const inFlightRef = useRef(false);
+  const loggedOutRef = useRef(false);
   const serializedRef = useRef<string>("");
   const debounceTimerRef = useRef<number | null>(null);
   const getSummaryRef = useRef(getChangeSummary);
@@ -58,7 +59,7 @@ export function useCrmRealtime<TSnapshot>({
 
   const syncNow = useCallback(
     async (options?: { silent?: boolean; notifyOnRemoteChange?: boolean }) => {
-      if (inFlightRef.current) return;
+      if (inFlightRef.current || loggedOutRef.current) return;
       inFlightRef.current = true;
       if (!options?.silent) {
         setIsSyncing(true);
@@ -69,7 +70,7 @@ export function useCrmRealtime<TSnapshot>({
           method: "GET",
           cache: "no-store",
         });
-        if (!res.ok) return;
+        if (!res.ok || loggedOutRef.current) return;
 
         const payload = (await res.json()) as {
           role?: UserRole;
@@ -152,22 +153,28 @@ export function useCrmRealtime<TSnapshot>({
   // Fast background sync + instant tab focus/visibility sync
   useEffect(() => {
     const onFocusOrVisible = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && !loggedOutRef.current) {
         void syncNow({ silent: true, notifyOnRemoteChange: true });
       }
     };
 
+    const onLogout = () => {
+      loggedOutRef.current = true;
+    };
+
     window.addEventListener("focus", onFocusOrVisible);
+    window.addEventListener("bd-crm-logout", onLogout);
     document.addEventListener("visibilitychange", onFocusOrVisible);
 
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && !loggedOutRef.current) {
         void syncNow({ silent: true, notifyOnRemoteChange: true });
       }
     }, pollIntervalMs);
 
     return () => {
       window.removeEventListener("focus", onFocusOrVisible);
+      window.removeEventListener("bd-crm-logout", onLogout);
       document.removeEventListener("visibilitychange", onFocusOrVisible);
       window.clearInterval(intervalId);
     };
