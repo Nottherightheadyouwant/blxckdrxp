@@ -82,6 +82,8 @@ export function ArtistDashboard({
   const [amountInr, setAmountInr] = useState(0);
   const [artistNotes, setArtistNotes] = useState("");
   const [publicConsent, setPublicConsent] = useState(false);
+  const [publishToGallery, setPublishToGallery] = useState(false);
+  const [galleryCaption, setGalleryCaption] = useState("");
   const [photos, setPhotos] = useState<FileList | null>(null);
   const [savingWork, setSavingWork] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
@@ -97,8 +99,12 @@ export function ArtistDashboard({
 
   const customerById = new Map(customerCards.map((c) => [c.customer_id, c]));
 
-  const activeAppointments = appointments.filter((a) =>
-    ["pending", "accepted", "reschedule_proposed"].includes(a.status)
+  const loggedAppointmentIds = new Set(workRecords.map((w) => w.appointment_id));
+  const activeAppointments = appointments.filter(
+    (a) =>
+      ["pending", "accepted", "reschedule_proposed"].includes(a.status) ||
+      (a.status === "completed" && !loggedAppointmentIds.has(a.id)) ||
+      completingId === a.id
   );
 
   const totalRevenue = workRecords.reduce(
@@ -125,6 +131,8 @@ export function ArtistDashboard({
         amountInr: Number(amountInr),
         artistNotes,
         customerPublicConsent: publicConsent,
+        publishToPublicGallery: publicConsent && publishToGallery,
+        galleryCaption: galleryCaption.trim() || undefined,
       })
     );
 
@@ -137,16 +145,27 @@ export function ArtistDashboard({
         method: "POST",
         body: formData,
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        publishedToGalleryCount?: number;
+      };
       if (!res.ok) {
         setFeedback({
           type: "error",
           text: data.error || "Could not complete work record.",
         });
       } else {
-        setFeedback({ type: "success", text: "Work marked completed." });
+        setFeedback({
+          type: "success",
+          text:
+            data.publishedToGalleryCount && data.publishedToGalleryCount > 0
+              ? `Work record saved and ${data.publishedToGalleryCount} photo(s) published to your public gallery.`
+              : "Work record saved.",
+        });
         setCompletingId(null);
         setArtistNotes("");
+        setGalleryCaption("");
+        setPublishToGallery(false);
         setPhotos(null);
         await syncNow();
       }
@@ -312,17 +331,25 @@ export function ArtistDashboard({
                       </p>
                     </div>
 
-                    {appt.status === "accepted" && (
+                    {(appt.status === "accepted" || appt.status === "completed") && (
                       <button
                         type="button"
                         onClick={() => {
                           setCompletingId(appt.id);
                           setDurationMinutes(appt.duration_minutes);
+                          setAmountInr(0);
+                          setArtistNotes("");
+                          setPublicConsent(false);
+                          setPublishToGallery(false);
+                          setGalleryCaption("");
+                          setPhotos(null);
                         }}
                         className="inline-flex items-center gap-1.5 bg-ink-yellow px-4 py-2 font-mono text-xs font-bold uppercase text-ink-black hover:bg-ink-yellow-deep"
                       >
                         <CheckCircle2 className="h-4 w-4" />
-                        Mark Completed
+                        {appt.status === "completed"
+                          ? "Add Session Notes / ₹ / Photos"
+                          : "Mark Completed / Log Work"}
                       </button>
                     )}
                   </div>
@@ -441,11 +468,40 @@ export function ArtistDashboard({
                           name="customerPublicConsent"
                           type="checkbox"
                           checked={publicConsent}
-                          onChange={(e) => setPublicConsent(e.target.checked)}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setPublicConsent(checked);
+                            if (!checked) setPublishToGallery(false);
+                          }}
                           className="accent-ink-yellow"
                         />
                         Customer explicitly agreed to public gallery display
                       </label>
+                      {publicConsent && (
+                        <div className="space-y-2 border border-ink-yellow/35 bg-ink-surface p-3">
+                          <label className="flex items-center gap-2 text-xs font-medium text-ink-yellow">
+                            <input
+                              id={`gallery-publish-${appt.id}`}
+                              name="publishToPublicGallery"
+                              type="checkbox"
+                              checked={publishToGallery}
+                              onChange={(e) => setPublishToGallery(e.target.checked)}
+                              className="accent-ink-yellow"
+                            />
+                            Feature uploaded photo(s) on the public gallery under my artist profile ({artistCode})
+                          </label>
+                          {publishToGallery && (
+                            <input
+                              type="text"
+                              value={galleryCaption}
+                              onChange={(e) => setGalleryCaption(e.target.value)}
+                              placeholder="Optional public gallery caption..."
+                              maxLength={240}
+                              className="w-full border border-ink-bone/20 bg-ink-black px-3 py-1.5 text-xs text-ink-bone"
+                            />
+                          )}
+                        </div>
+                      )}
                       <div className="flex gap-2">
                         <button
                           type="submit"
@@ -643,13 +699,32 @@ export function ArtistDashboard({
                 );
                 return (
                   <div key={wr.id} className="py-3 space-y-2 text-sm">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <strong>
                         {wr.services.name} · {cust?.customer_code ?? "Client"}
                       </strong>
-                      <span className="font-mono text-ink-yellow">
-                        ₹{Number(wr.amount_inr).toLocaleString("en-IN")}
-                      </span>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCompletingId(wr.appointment_id);
+                            setDurationMinutes(wr.actual_duration_minutes);
+                            setAmountInr(Number(wr.amount_inr || 0));
+                            setArtistNotes(wr.artist_notes ?? "");
+                            setPublicConsent(wr.customer_public_consent);
+                            setPublishToGallery(false);
+                            setGalleryCaption("");
+                            setPhotos(null);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="border border-ink-bone/25 px-2 py-0.5 font-mono text-[10px] uppercase text-ink-bone hover:border-ink-yellow hover:text-ink-yellow"
+                        >
+                          Edit / Add Photos
+                        </button>
+                        <span className="font-mono text-ink-yellow">
+                          ₹{Number(wr.amount_inr).toLocaleString("en-IN")}
+                        </span>
+                      </div>
                     </div>
                     <p className="font-mono text-xs text-ink-muted">
                       {formatIstDateTime(wr.completed_at)} · {wr.actual_duration_minutes} min ·{" "}

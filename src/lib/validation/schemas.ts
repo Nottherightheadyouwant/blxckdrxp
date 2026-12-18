@@ -133,6 +133,8 @@ export const completeWorkRecordSchema = z.object({
   amountInr: z.number().min(0).max(1000000),
   artistNotes: z.string().trim().max(2000).optional(),
   customerPublicConsent: z.boolean(),
+  publishToPublicGallery: z.boolean().default(false),
+  galleryCaption: z.string().trim().max(240).optional(),
 });
 
 export const createWalkInCustomerSchema = z.object({

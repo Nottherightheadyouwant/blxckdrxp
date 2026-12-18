@@ -1,5 +1,6 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { syncPastAcceptedAppointments } from "@/lib/data/appointment-lifecycle";
 import type { SessionContext } from "@/lib/auth/session";
 import type {
   AppointmentStatus,
@@ -217,6 +218,7 @@ export interface CustomerSnapshot {
 }
 
 export async function fetchAdminSnapshot(): Promise<AdminSnapshot> {
+  await syncPastAcceptedAppointments();
   const admin = getSupabaseAdmin();
 
   const [
@@ -305,6 +307,7 @@ export async function fetchAdminSnapshot(): Promise<AdminSnapshot> {
 export async function fetchArtistSnapshot(
   ctx: SessionContext
 ): Promise<ArtistSnapshot> {
+  await syncPastAcceptedAppointments();
   const ssr = await createSupabaseServerClient();
   const admin = getSupabaseAdmin();
 
@@ -383,6 +386,7 @@ export async function fetchArtistSnapshot(
 export async function fetchCustomerSnapshot(
   ctx: SessionContext
 ): Promise<CustomerSnapshot> {
+  await syncPastAcceptedAppointments();
   const admin = getSupabaseAdmin();
 
   const [{ data: appointments }, { data: workRecords }, { data: mediaRows }] =

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { getCurrentSessionContext } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -85,41 +86,76 @@ export async function POST(request: Request) {
     );
   }
 
-  if (appt.status === "cancelled" || appt.status === "completed") {
+  if (appt.status === "cancelled" || appt.status === "no_show") {
     return NextResponse.json(
-      { error: `Cannot complete an appointment with status "${appt.status}".` },
+      { error: `Cannot log work for an appointment with status "${appt.status}".` },
       { status: 400 }
     );
   }
 
-  const { data: workRecord, error: wrErr } = await ssr
+  const { data: existingWork } = await admin
     .from("work_records")
-    .insert({
-      appointment_id: appt.id,
-      artist_id: ctx.artistId,
-      customer_id: appt.customer_id,
-      studio_id: appt.studio_id,
-      service_id: appt.service_id,
-      actual_duration_minutes: input.actualDurationMinutes,
-      amount_inr: input.amountInr,
-      artist_notes: input.artistNotes ?? null,
-      customer_public_consent: input.customerPublicConsent,
-    })
-    .select("*")
-    .single();
+    .select("id")
+    .eq("appointment_id", appt.id)
+    .maybeSingle();
 
-  if (wrErr || !workRecord) {
-    return NextResponse.json(
-      { error: wrErr?.message || "Could not record completed work." },
-      { status: 400 }
-    );
+  let workRecord: { id: string } & Record<string, unknown>;
+  if (existingWork?.id) {
+    const { data: updatedWr, error: wrUpdateErr } = await admin
+      .from("work_records")
+      .update({
+        actual_duration_minutes: input.actualDurationMinutes,
+        amount_inr: input.amountInr,
+        artist_notes: input.artistNotes ?? null,
+        customer_public_consent: input.customerPublicConsent,
+      })
+      .eq("id", existingWork.id)
+      .eq("artist_id", ctx.artistId)
+      .select("*")
+      .single();
+
+    if (wrUpdateErr || !updatedWr) {
+      return NextResponse.json(
+        { error: wrUpdateErr?.message || "Could not update work record." },
+        { status: 400 }
+      );
+    }
+    workRecord = updatedWr;
+  } else {
+    const { data: insertedWr, error: wrErr } = await ssr
+      .from("work_records")
+      .insert({
+        appointment_id: appt.id,
+        artist_id: ctx.artistId,
+        customer_id: appt.customer_id,
+        studio_id: appt.studio_id,
+        service_id: appt.service_id,
+        actual_duration_minutes: input.actualDurationMinutes,
+        amount_inr: input.amountInr,
+        artist_notes: input.artistNotes ?? null,
+        customer_public_consent: input.customerPublicConsent,
+      })
+      .select("*")
+      .single();
+
+    if (wrErr || !insertedWr) {
+      return NextResponse.json(
+        { error: wrErr?.message || "Could not record completed work." },
+        { status: 400 }
+      );
+    }
+    workRecord = insertedWr;
   }
 
-  await ssr
-    .from("appointments")
-    .update({ status: "completed" })
-    .eq("id", appt.id)
-    .eq("artist_id", ctx.artistId);
+  if (appt.status === "accepted") {
+    await ssr
+      .from("appointments")
+      .update({ status: "completed" })
+      .eq("id", appt.id)
+      .eq("artist_id", ctx.artistId);
+  }
+
+  let publishedToGalleryCount = 0;
 
   for (const photo of validatedPhotos) {
     const storagePath = `work/${workRecord.id}/${crypto.randomUUID()}.${photo.extension}`;
@@ -146,7 +182,50 @@ export async function POST(request: Request) {
         uploaded_by: ctx.userId,
       });
     }
+
+    if (input.customerPublicConsent && input.publishToPublicGallery) {
+      const publicPath = `gallery/artists/${ctx.artistId}/${crypto.randomUUID()}.${photo.extension}`;
+      const { error: pubUploadErr } = await admin.storage
+        .from("public-gallery")
+        .upload(publicPath, photo.buffer, {
+          contentType: photo.mime,
+          upsert: false,
+        });
+
+      if (!pubUploadErr) {
+        const caption =
+          input.galleryCaption ||
+          (input.artistNotes ? input.artistNotes.slice(0, 140) : null);
+        const { error: pubMediaErr } = await admin.from("media").insert({
+          kind: "gallery_tattoo",
+          bucket: "public-gallery",
+          storage_path: publicPath,
+          mime_type: photo.mime,
+          size_bytes: photo.buffer.byteLength,
+          appointment_id: appt.id,
+          work_record_id: workRecord.id,
+          artist_id: ctx.artistId,
+          service_id: appt.service_id,
+          caption,
+          is_public: true,
+          customer_consent_granted: true,
+          uploaded_by: ctx.userId,
+        });
+        if (!pubMediaErr) {
+          publishedToGalleryCount += 1;
+        }
+      }
+    }
   }
 
-  return NextResponse.json({ ok: true, workRecord }, { status: 201 });
+  if (publishedToGalleryCount > 0) {
+    revalidateTag("public-catalog");
+    revalidatePath("/");
+    revalidatePath("/artists", "layout");
+  }
+
+  return NextResponse.json(
+    { ok: true, workRecord, publishedToGalleryCount },
+    { status: existingWork?.id ? 200 : 201 }
+  );
 }

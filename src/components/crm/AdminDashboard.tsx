@@ -566,6 +566,15 @@ export function AdminDashboard({
     const refs = mediaRows.filter(
       (m) => m.appointment_id === appt.id && m.kind === "reference"
     );
+    const hasStarted =
+      new Date(appt.starts_at).getTime() <= new Date(lastSyncedAt).getTime();
+    const canAdminCancel =
+      !["completed", "cancelled", "no_show"].includes(appt.status) &&
+      !(appt.status === "accepted" && hasStarted);
+    const canMarkNoShow =
+      appt.status === "completed" ||
+      (["accepted", "pending", "reschedule_proposed"].includes(appt.status) &&
+        hasStarted);
     const waText = `Hi ${appt.customers.profiles.full_name} (${appt.customers.customer_code}), regarding your ${appt.services.name} appointment at ${appt.studios.name} on ${formatIstDateTime(appt.starts_at)} with ${appt.artists.display_name} — Black Drop Tattoo Art.`;
     const waConsentText =
       typeof window !== "undefined"
@@ -683,21 +692,34 @@ export function AdminDashboard({
                 Accept
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setEditingApptId(editingApptId === appt.id ? null : appt.id);
-                setEditDate(utcToIstDateString(appt.starts_at));
-                setEditTime(utcToIstTimeString(appt.starts_at));
-                setEditDuration(appt.duration_minutes);
-                setEditArtistId(appt.artist_id);
-                setEditStudioId(appt.studio_id);
-                setEditReason("");
-              }}
-              className="border border-ink-bone/25 px-3 py-1.5 font-mono text-xs uppercase text-ink-bone hover:border-ink-yellow"
-            >
-              Modify / Propose
-            </button>
+            {canMarkNoShow && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleApptAction({ action: "no_show", appointmentId: appt.id })
+                }
+                className="border border-red-400/40 bg-red-950/30 px-3 py-1.5 font-mono text-xs uppercase text-red-200 hover:bg-red-900/40"
+              >
+                Mark No-Show
+              </button>
+            )}
+            {!["cancelled", "no_show"].includes(appt.status) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingApptId(editingApptId === appt.id ? null : appt.id);
+                  setEditDate(utcToIstDateString(appt.starts_at));
+                  setEditTime(utcToIstTimeString(appt.starts_at));
+                  setEditDuration(appt.duration_minutes);
+                  setEditArtistId(appt.artist_id);
+                  setEditStudioId(appt.studio_id);
+                  setEditReason("");
+                }}
+                className="border border-ink-bone/25 px-3 py-1.5 font-mono text-xs uppercase text-ink-bone hover:border-ink-yellow"
+              >
+                Modify / Propose
+              </button>
+            )}
           </div>
         </div>
 
@@ -828,32 +850,34 @@ export function AdminDashboard({
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2 border-t border-ink-bone/10 pt-3">
-              <input
-                type="text"
-                placeholder="Mandatory cancellation reason..."
-                value={cancelReasonMap[appt.id] || ""}
-                onChange={(e) =>
-                  setCancelReasonMap((p) => ({ ...p, [appt.id]: e.target.value }))
-                }
-                className="flex-1 border border-ink-bone/20 bg-ink-surface px-2.5 py-1.5 text-xs text-ink-bone"
-              />
-              <button
-                type="button"
-                disabled={(cancelReasonMap[appt.id] || "").trim().length < 3}
-                onClick={() =>
-                  handleApptAction({
-                    action: "cancel",
-                    appointmentId: appt.id,
-                    reason: cancelReasonMap[appt.id],
-                  })
-                }
-                className="inline-flex items-center gap-1 border border-red-500/40 bg-red-950/40 px-3 py-1.5 font-mono text-xs uppercase text-red-200 disabled:opacity-40"
-              >
-                <X className="h-3.5 w-3.5" />
-                Cancel with Reason
-              </button>
-            </div>
+            {canAdminCancel && (
+              <div className="flex flex-wrap gap-2 border-t border-ink-bone/10 pt-3">
+                <input
+                  type="text"
+                  placeholder="Mandatory cancellation reason..."
+                  value={cancelReasonMap[appt.id] || ""}
+                  onChange={(e) =>
+                    setCancelReasonMap((p) => ({ ...p, [appt.id]: e.target.value }))
+                  }
+                  className="flex-1 border border-ink-bone/20 bg-ink-surface px-2.5 py-1.5 text-xs text-ink-bone"
+                />
+                <button
+                  type="button"
+                  disabled={(cancelReasonMap[appt.id] || "").trim().length < 3}
+                  onClick={() =>
+                    handleApptAction({
+                      action: "cancel",
+                      appointmentId: appt.id,
+                      reason: cancelReasonMap[appt.id],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 border border-red-500/40 bg-red-950/40 px-3 py-1.5 font-mono text-xs uppercase text-red-200 disabled:opacity-40"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Cancel with Reason
+                </button>
+              </div>
+            )}
           </div>
         )}
       </article>

@@ -163,6 +163,9 @@ export function CustomerDashboard({
           <div className="grid gap-4">
             {upcoming.map((appt) => {
               const refs = referenceMedia.filter((m) => m.appointment_id === appt.id);
+              const hasStarted =
+                new Date(appt.starts_at).getTime() <=
+                new Date(lastSyncedAt).getTime();
               return (
                 <article
                   key={appt.id}
@@ -226,7 +229,9 @@ export function CustomerDashboard({
                     </div>
                   )}
 
-                  {appt.status === "reschedule_proposed" && appt.proposed_starts_at && (
+                  {appt.status === "reschedule_proposed" &&
+                    appt.proposed_starts_at &&
+                    !hasStarted && (
                     <div className="border border-ink-yellow bg-ink-black p-4 space-y-3">
                       <p className="font-mono text-xs uppercase tracking-wider text-ink-yellow">
                         Studio Proposed New Time
@@ -269,100 +274,108 @@ export function CustomerDashboard({
                     </div>
                   )}
 
-                  {/* Reschedule or Cancel controls */}
-                  <div className="grid gap-3 border-t border-ink-bone/15 pt-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
-                        Request Reschedule (IST)
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <input
-                          type="date"
-                          value={reschedDateById[appt.id] || ""}
-                          onChange={(e) =>
-                            setReschedDateById((prev) => ({
-                              ...prev,
-                              [appt.id]: e.target.value,
-                            }))
-                          }
-                          className="border border-ink-bone/20 bg-ink-black px-2.5 py-1.5 font-mono text-xs text-ink-bone"
-                        />
-                        <input
-                          type="time"
-                          value={reschedTimeById[appt.id] || ""}
-                          onChange={(e) =>
-                            setReschedTimeById((prev) => ({
-                              ...prev,
-                              [appt.id]: e.target.value,
-                            }))
-                          }
-                          className="border border-ink-bone/20 bg-ink-black px-2.5 py-1.5 font-mono text-xs text-ink-bone"
-                        />
-                        <button
-                          type="button"
-                          disabled={
-                            busyId === appt.id ||
-                            !reschedDateById[appt.id] ||
-                            !reschedTimeById[appt.id]
-                          }
-                          onClick={() =>
-                            runAction(
-                              {
-                                action: "request_reschedule",
-                                appointmentId: appt.id,
-                                date: reschedDateById[appt.id],
-                                slotTime: reschedTimeById[appt.id],
-                              },
-                              appt.id
-                            )
-                          }
-                          className="border border-ink-bone/25 px-3 py-1.5 font-mono text-xs uppercase text-ink-bone hover:border-ink-yellow hover:text-ink-yellow disabled:opacity-40"
-                        >
-                          Request Change
-                        </button>
-                      </div>
+                  {/* Reschedule or Cancel controls (locked once scheduled start time passes) */}
+                  {hasStarted ? (
+                    <div className="border-t border-ink-bone/15 pt-3 font-mono text-xs text-ink-muted">
+                      Scheduled appointment time has arrived — cancellation and
+                      reschedule requests are closed. Contact the studio if you need
+                      assistance.
                     </div>
+                  ) : (
+                    <div className="grid gap-3 border-t border-ink-bone/15 pt-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                          Request Reschedule (IST)
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="date"
+                            value={reschedDateById[appt.id] || ""}
+                            onChange={(e) =>
+                              setReschedDateById((prev) => ({
+                                ...prev,
+                                [appt.id]: e.target.value,
+                              }))
+                            }
+                            className="border border-ink-bone/20 bg-ink-black px-2.5 py-1.5 font-mono text-xs text-ink-bone"
+                          />
+                          <input
+                            type="time"
+                            value={reschedTimeById[appt.id] || ""}
+                            onChange={(e) =>
+                              setReschedTimeById((prev) => ({
+                                ...prev,
+                                [appt.id]: e.target.value,
+                              }))
+                            }
+                            className="border border-ink-bone/20 bg-ink-black px-2.5 py-1.5 font-mono text-xs text-ink-bone"
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              busyId === appt.id ||
+                              !reschedDateById[appt.id] ||
+                              !reschedTimeById[appt.id]
+                            }
+                            onClick={() =>
+                              runAction(
+                                {
+                                  action: "request_reschedule",
+                                  appointmentId: appt.id,
+                                  date: reschedDateById[appt.id],
+                                  slotTime: reschedTimeById[appt.id],
+                                },
+                                appt.id
+                              )
+                            }
+                            className="border border-ink-bone/25 px-3 py-1.5 font-mono text-xs uppercase text-ink-bone hover:border-ink-yellow hover:text-ink-yellow disabled:opacity-40"
+                          >
+                            Request Change
+                          </button>
+                        </div>
+                      </div>
 
-                    <div className="space-y-2">
-                      <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
-                        Cancel Appointment
-                      </p>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          placeholder="Reason for cancellation"
-                          value={cancelReasonById[appt.id] || ""}
-                          onChange={(e) =>
-                            setCancelReasonById((prev) => ({
-                              ...prev,
-                              [appt.id]: e.target.value,
-                            }))
-                          }
-                          className="flex-1 border border-ink-bone/20 bg-ink-black px-2.5 py-1.5 text-xs text-ink-bone"
-                        />
-                        <button
-                          type="button"
-                          disabled={
-                            busyId === appt.id ||
-                            (cancelReasonById[appt.id] || "").trim().length < 3
-                          }
-                          onClick={() =>
-                            runAction(
-                              {
-                                action: "cancel",
-                                appointmentId: appt.id,
-                                reason: cancelReasonById[appt.id],
-                              },
-                              appt.id
-                            )
-                          }
-                          className="border border-red-500/40 bg-red-950/40 px-3 py-1.5 font-mono text-xs uppercase text-red-200 hover:bg-red-900/50 disabled:opacity-40"
-                        >
-                          Cancel
-                        </button>
+                      <div className="space-y-2">
+                        <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                          Cancel Appointment
+                        </p>
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="Reason for cancellation"
+                            value={cancelReasonById[appt.id] || ""}
+                            onChange={(e) =>
+                              setCancelReasonById((prev) => ({
+                                ...prev,
+                                [appt.id]: e.target.value,
+                              }))
+                            }
+                            className="flex-1 border border-ink-bone/20 bg-ink-black px-2.5 py-1.5 text-xs text-ink-bone"
+                          />
+                          <button
+                            type="button"
+                            disabled={
+                              busyId === appt.id ||
+                              (cancelReasonById[appt.id] || "").trim().length < 3
+                            }
+                            onClick={() =>
+                              runAction(
+                                {
+                                  action: "cancel",
+                                  appointmentId: appt.id,
+                                  reason: cancelReasonById[appt.id],
+                                },
+                                appt.id
+                              )
+                            }
+                            className="border border-red-500/40 bg-red-950/40 px-3 py-1.5 font-mono text-xs uppercase text-red-200 hover:bg-red-900/50 disabled:opacity-40"
+                          >
+                            Cancel
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
                 </article>
               );
             })}

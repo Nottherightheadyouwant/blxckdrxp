@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin, isSupabaseConfigured } from "@/lib/supabase/admin";
+import { syncPastAcceptedAppointments } from "@/lib/data/appointment-lifecycle";
 import {
   addDaysToIstDate,
   getIstDayBoundsUtc,
@@ -18,6 +19,8 @@ export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
   }
+
+  const autoCompletedCount = await syncPastAcceptedAppointments();
 
   const tomorrowIst = addDaysToIstDate(getIstTodayString(), 1);
   const { startIso, endIso } = getIstDayBoundsUtc(tomorrowIst);
@@ -74,5 +77,10 @@ export async function POST(request: Request) {
     sentCount += 1;
   }
 
-  return NextResponse.json({ ok: true, dateIst: tomorrowIst, sentCount });
+  return NextResponse.json({
+    ok: true,
+    dateIst: tomorrowIst,
+    sentCount,
+    autoCompletedCount,
+  });
 }

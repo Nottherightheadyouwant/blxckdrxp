@@ -557,9 +557,10 @@ export function HomeExperience({
                           quality={78}
                           loading="lazy"
                           style={{
-                            clipPath: isRevealed
-                              ? "inset(0 0 0% 0)"
-                              : "inset(0 0 100% 0)",
+                            clipPath:
+                              isRevealed || !piece.stencilUrl
+                                ? "inset(0 0 0% 0)"
+                                : "inset(0 0 100% 0)",
                           }}
                           className="gallery-photo-reveal relative z-10 object-cover object-center transition-transform duration-700 group-hover:scale-[1.03]"
                         />
@@ -583,15 +584,17 @@ export function HomeExperience({
                       </div>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setRevealedIds((p) => ({ ...p, [piece.id]: !isRevealed }))
-                      }
-                      className="absolute bottom-2 right-2 z-20 border border-ink-bone/30 bg-ink-black/85 px-2.5 py-1 font-mono text-[10px] uppercase text-ink-yellow"
-                    >
-                      {isRevealed ? "Show Stencil" : "Reveal Ink"}
-                    </button>
+                    {piece.stencilUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRevealedIds((p) => ({ ...p, [piece.id]: !isRevealed }))
+                        }
+                        className="absolute bottom-2 right-2 z-20 border border-ink-bone/30 bg-ink-black/85 px-2.5 py-1 font-mono text-[10px] uppercase text-ink-yellow"
+                      >
+                        {isRevealed ? "Show Stencil" : "Reveal Ink"}
+                      </button>
+                    )}
                   </div>
 
                   <div className="p-4 space-y-1">

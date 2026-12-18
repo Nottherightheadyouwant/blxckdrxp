@@ -103,6 +103,19 @@ export async function PATCH(request: Request) {
     notifyEvent = "modified";
     auditReason = input.reason;
   } else if (input.action === "cancel") {
+    const hasStarted = new Date(existing.starts_at).getTime() <= Date.now();
+    if (
+      existing.status === "completed" ||
+      (existing.status === "accepted" && hasStarted)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Accepted or completed appointments cannot be cancelled after the appointment time has arrived. Use Mark No-Show if the client did not attend.",
+        },
+        { status: 400 }
+      );
+    }
     updatePayload = {
       status: "cancelled",
       cancellation_reason: input.reason,
@@ -111,11 +124,17 @@ export async function PATCH(request: Request) {
     notifyEvent = "cancelled";
     auditReason = input.reason;
   } else if (input.action === "no_show") {
+    if (!["accepted", "completed", "pending", "reschedule_proposed"].includes(existing.status)) {
+      return NextResponse.json(
+        { error: `Cannot mark appointment with status "${existing.status}" as no-show.` },
+        { status: 400 }
+      );
+    }
     updatePayload = {
       status: "no_show",
       cancellation_reason: input.reason ?? "Marked as no-show by studio",
     };
-    auditReason = input.reason;
+    auditReason = input.reason ?? "Marked as no-show by studio";
   }
 
   // Update through authenticated SSR client so auth.uid() is recorded by DB audit trigger

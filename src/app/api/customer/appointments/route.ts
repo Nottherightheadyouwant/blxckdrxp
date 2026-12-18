@@ -47,8 +47,19 @@ export async function PATCH(request: Request) {
   const artist = appt.artists as unknown as { display_name: string };
   const studio = appt.studios as unknown as { name: string };
   const service = appt.services as unknown as { name: string };
+  const hasAppointmentStarted =
+    new Date(appt.starts_at).getTime() <= Date.now();
 
   if (input.action === "accept_reschedule") {
+    if (hasAppointmentStarted) {
+      return NextResponse.json(
+        {
+          error:
+            "This appointment time has already passed. Please contact the studio directly.",
+        },
+        { status: 400 }
+      );
+    }
     if (
       appt.status !== "reschedule_proposed" ||
       !appt.proposed_starts_at ||
@@ -103,6 +114,15 @@ export async function PATCH(request: Request) {
   }
 
   if (input.action === "decline_reschedule") {
+    if (hasAppointmentStarted) {
+      return NextResponse.json(
+        {
+          error:
+            "Appointments cannot be modified after their scheduled start time.",
+        },
+        { status: 400 }
+      );
+    }
     if (appt.status !== "reschedule_proposed") {
       return NextResponse.json(
         { error: "No proposed reschedule to decline." },
@@ -141,6 +161,15 @@ export async function PATCH(request: Request) {
   }
 
   if (input.action === "request_reschedule") {
+    if (hasAppointmentStarted) {
+      return NextResponse.json(
+        {
+          error:
+            "Appointments cannot be rescheduled after the scheduled start time.",
+        },
+        { status: 400 }
+      );
+    }
     if (!["pending", "accepted"].includes(appt.status)) {
       return NextResponse.json(
         { error: "Only pending or accepted appointments can request a reschedule." },
@@ -182,6 +211,15 @@ export async function PATCH(request: Request) {
   if (["completed", "cancelled", "no_show"].includes(appt.status)) {
     return NextResponse.json(
       { error: "This appointment can no longer be cancelled." },
+      { status: 400 }
+    );
+  }
+  if (hasAppointmentStarted) {
+    return NextResponse.json(
+      {
+        error:
+          "Appointments cannot be cancelled once the scheduled appointment time has arrived.",
+      },
       { status: 400 }
     );
   }
