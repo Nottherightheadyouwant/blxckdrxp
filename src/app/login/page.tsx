@@ -83,7 +83,7 @@ export default function LoginPage() {
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="BD-C-00001 or name@example.com"
+                placeholder="BD-C-00001 or email"
                 className="mt-1.5 w-full border border-ink-bone/20 bg-ink-black px-3.5 py-2.5 text-base text-ink-bone placeholder:text-ink-muted/60 focus:border-ink-yellow focus:outline-none sm:text-sm"
               />
             </div>

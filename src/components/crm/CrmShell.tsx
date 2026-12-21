@@ -26,9 +26,18 @@ export function CrmShell({
   async function handleLogout() {
     setSigningOut(true);
     window.dispatchEvent(new Event("bd-crm-logout"));
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      // Proceed to /login even if the network request timed out
+    } finally {
+      router.push("/login");
+      router.refresh();
+      setSigningOut(false);
+    }
   }
 
   return (

@@ -1041,11 +1041,14 @@ export function AdminDashboard({
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
               <input
-                type="text"
+                id="customer-search-query"
+                name="customerSearch"
+                type="search"
+                aria-label="Search customers by ID, name, phone, or email"
                 value={custQuery}
                 onChange={(e) => setCustQuery(e.target.value)}
                 placeholder="Search by Customer ID (BD-C-00001), name, phone, or email..."
-                className="w-full border border-ink-bone/20 bg-ink-surface py-2.5 pl-10 pr-4 text-sm text-ink-bone focus:border-ink-yellow focus:outline-none"
+                className="w-full border border-ink-bone/20 bg-ink-surface py-2.5 pl-10 pr-4 text-base text-ink-bone focus:border-ink-yellow focus:outline-none sm:text-sm"
               />
             </div>
 
@@ -1087,7 +1090,10 @@ export function AdminDashboard({
 
                     <div className="flex flex-wrap gap-2">
                       <input
+                        id={`customer-admin-notes-${c.id}`}
+                        name={`adminNotes-${c.customer_code}`}
                         type="text"
+                        aria-label={`Private admin notes for ${c.profiles.full_name}`}
                         defaultValue={c.admin_notes ?? ""}
                         onChange={(e) =>
                           setNotesByCustomerId((p) => ({
@@ -1156,35 +1162,47 @@ export function AdminDashboard({
             </p>
             <form onSubmit={handleCreateWalkIn} className="space-y-3">
               <input
+                id="walkin-full-name"
+                name="fullName"
                 type="text"
                 required
+                aria-label="Walk-in customer full name"
                 placeholder="Full Name"
                 value={walkInName}
                 onChange={(e) => setWalkInName(e.target.value)}
-                className="w-full border border-ink-bone/20 bg-ink-black px-3 py-2 text-sm text-ink-bone"
+                className="w-full border border-ink-bone/20 bg-ink-black px-3 py-2 text-base text-ink-bone sm:text-sm"
               />
               <input
+                id="walkin-email"
+                name="email"
                 type="email"
                 required
+                aria-label="Walk-in customer email"
                 placeholder="Email"
                 value={walkInEmail}
                 onChange={(e) => setWalkInEmail(e.target.value)}
-                className="w-full border border-ink-bone/20 bg-ink-black px-3 py-2 text-sm text-ink-bone"
+                className="w-full border border-ink-bone/20 bg-ink-black px-3 py-2 text-base text-ink-bone sm:text-sm"
               />
               <input
+                id="walkin-phone"
+                name="phone"
                 type="tel"
                 required
+                aria-label="Walk-in customer phone"
                 placeholder="Phone (e.g. 9876543210)"
                 value={walkInPhone}
                 onChange={(e) => setWalkInPhone(e.target.value)}
-                className="w-full border border-ink-bone/20 bg-ink-black px-3 py-2 text-sm text-ink-bone"
+                className="w-full border border-ink-bone/20 bg-ink-black px-3 py-2 text-base text-ink-bone sm:text-sm"
               />
               <textarea
+                id="walkin-notes"
+                name="adminNotes"
                 rows={2}
+                aria-label="Walk-in optional admin notes"
                 placeholder="Optional admin notes"
                 value={walkInNotes}
                 onChange={(e) => setWalkInNotes(e.target.value)}
-                className="w-full border border-ink-bone/20 bg-ink-black px-3 py-2 text-xs text-ink-bone"
+                className="w-full border border-ink-bone/20 bg-ink-black px-3 py-2 text-base text-ink-bone sm:text-xs"
               />
               <button
                 type="submit"
