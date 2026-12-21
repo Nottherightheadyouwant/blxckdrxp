@@ -19,14 +19,14 @@ export function InkLoadingScreen({
       role="status"
       aria-live="polite"
       aria-label={label}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-ink-yellow px-6 py-10 text-ink-black"
+      className="fixed inset-0 z-50 flex min-h-dvh flex-col items-center justify-between overflow-y-auto bg-ink-yellow px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink-black sm:px-6"
     >
       <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-ink-black/75">
         Ahmedabad · Mehsana
       </div>
 
-      <div className="flex flex-col items-center justify-center">
-        <div className="relative h-56 w-56 bg-ink-yellow sm:h-68 sm:w-68">
+      <div className="flex flex-col items-center justify-center my-auto py-4">
+        <div className="relative h-44 w-44 bg-ink-yellow sm:h-64 sm:w-64">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={STUDIO_BRAND.assets.logoDropPath}
@@ -46,7 +46,7 @@ export function InkLoadingScreen({
           </svg>
         </div>
 
-        <div className="-mt-12 w-64 translate-x-[1%] sm:-mt-16 sm:w-84">
+        <div className="-mt-10 w-56 translate-x-[1%] sm:-mt-16 sm:w-80">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={STUDIO_BRAND.assets.logoWordmarkPath}

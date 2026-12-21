@@ -44,7 +44,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-ink-black text-ink-bone flex flex-col justify-between px-4 py-8 sm:px-6">
+    <div className="min-h-dvh bg-ink-black text-ink-bone flex flex-col justify-between px-4 py-8 sm:px-6">
       <div className="mx-auto w-full max-w-md">
         <Link
           href="/"
@@ -84,7 +84,7 @@ export default function LoginPage() {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="BD-C-00001 or name@example.com"
-                className="mt-1.5 w-full border border-ink-bone/20 bg-ink-black px-3.5 py-2.5 text-sm text-ink-bone placeholder:text-ink-muted/60 focus:border-ink-yellow focus:outline-none"
+                className="mt-1.5 w-full border border-ink-bone/20 bg-ink-black px-3.5 py-2.5 text-base text-ink-bone placeholder:text-ink-muted/60 focus:border-ink-yellow focus:outline-none sm:text-sm"
               />
             </div>
 
@@ -103,7 +103,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="mt-1.5 w-full border border-ink-bone/20 bg-ink-black px-3.5 py-2.5 text-sm text-ink-bone placeholder:text-ink-muted/60 focus:border-ink-yellow focus:outline-none"
+                className="mt-1.5 w-full border border-ink-bone/20 bg-ink-black px-3.5 py-2.5 text-base text-ink-bone placeholder:text-ink-muted/60 focus:border-ink-yellow focus:outline-none sm:text-sm"
               />
             </div>
 

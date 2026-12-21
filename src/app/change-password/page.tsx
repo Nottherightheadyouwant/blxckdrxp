@@ -42,7 +42,7 @@ export default function ChangePasswordPage() {
   }
 
   return (
-    <div className="min-h-screen bg-ink-black text-ink-bone flex items-center justify-center px-4 py-12">
+    <div className="min-h-dvh bg-ink-black text-ink-bone flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md border border-ink-bone/15 bg-ink-surface p-6 sm:p-8">
         <span className="inline-block bg-ink-yellow px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-widest text-ink-black">
           First Login Security
@@ -69,7 +69,7 @@ export default function ChangePasswordPage() {
               minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1.5 w-full border border-ink-bone/20 bg-ink-black px-3.5 py-2.5 text-sm text-ink-bone focus:border-ink-yellow focus:outline-none"
+              className="mt-1.5 w-full border border-ink-bone/20 bg-ink-black px-3.5 py-2.5 text-base text-ink-bone focus:border-ink-yellow focus:outline-none sm:text-sm"
             />
           </div>
 
@@ -87,7 +87,7 @@ export default function ChangePasswordPage() {
               minLength={8}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1.5 w-full border border-ink-bone/20 bg-ink-black px-3.5 py-2.5 text-sm text-ink-bone focus:border-ink-yellow focus:outline-none"
+              className="mt-1.5 w-full border border-ink-bone/20 bg-ink-black px-3.5 py-2.5 text-base text-ink-bone focus:border-ink-yellow focus:outline-none sm:text-sm"
             />
           </div>
 

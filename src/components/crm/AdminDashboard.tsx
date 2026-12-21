@@ -859,7 +859,7 @@ export function AdminDashboard({
                   onChange={(e) =>
                     setCancelReasonMap((p) => ({ ...p, [appt.id]: e.target.value }))
                   }
-                  className="flex-1 border border-ink-bone/20 bg-ink-surface px-2.5 py-1.5 text-xs text-ink-bone"
+                  className="min-w-0 flex-1 border border-ink-bone/20 bg-ink-surface px-2.5 py-2 text-base text-ink-bone sm:py-1.5 sm:text-xs"
                 />
                 <button
                   type="button"
@@ -1096,7 +1096,7 @@ export function AdminDashboard({
                           }))
                         }
                         placeholder="Private admin notes (never visible to artists)..."
-                        className="flex-1 border border-ink-bone/20 bg-ink-black px-3 py-1.5 text-xs text-ink-bone"
+                        className="min-w-0 flex-1 border border-ink-bone/20 bg-ink-black px-3 py-2 text-base text-ink-bone sm:py-1.5 sm:text-xs"
                       />
                       <button
                         type="button"

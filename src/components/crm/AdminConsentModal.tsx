@@ -70,7 +70,7 @@ export function AdminConsentModal({
       aria-label="Customer Signed Consent Record"
       className="fixed inset-0 z-50 flex items-center justify-center bg-ink-black/85 p-4 backdrop-blur-sm"
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-ink-yellow/50 bg-ink-surface p-5 sm:p-6 space-y-4">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto border border-ink-yellow/50 bg-ink-surface p-4 sm:p-6 space-y-4">
         <div className="flex items-start justify-between gap-3 border-b border-ink-bone/15 pb-3">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-widest text-ink-yellow">

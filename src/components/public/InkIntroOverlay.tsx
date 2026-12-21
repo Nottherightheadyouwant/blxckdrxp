@@ -202,7 +202,7 @@ export function InkIntroOverlay({
         setVisible(false);
         onCompleteRef.current();
       }}
-      className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-between bg-ink-yellow px-6 py-10 text-ink-black will-change-transform"
+      className="fixed inset-0 z-50 flex min-h-dvh cursor-pointer flex-col items-center justify-between overflow-x-clip bg-ink-yellow px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink-black will-change-transform sm:px-6"
     >
       {/* Top bar */}
       <div className="flex w-full max-w-6xl items-center justify-between font-mono text-[11px] uppercase tracking-[0.22em] text-ink-black/75">
@@ -221,8 +221,8 @@ export function InkIntroOverlay({
       </div>
 
       {/* Centered, pixel-aligned droplet + enlarged wordmark lockup */}
-      <div className="relative flex flex-col items-center justify-center">
-        <div className="relative flex h-56 w-56 items-center justify-center sm:h-68 sm:w-68">
+      <div className="relative flex flex-col items-center justify-center my-auto">
+        <div className="relative flex h-44 w-44 items-center justify-center sm:h-64 sm:w-64">
           <svg
             ref={dropSvgRef}
             viewBox="0 0 24 36"
@@ -275,7 +275,7 @@ export function InkIntroOverlay({
         <div
           ref={wordmarkRef}
           style={{ opacity: 0 }}
-          className="-mt-12 w-64 translate-x-[1%] sm:-mt-16 sm:w-84"
+          className="-mt-10 w-56 translate-x-[1%] sm:-mt-16 sm:w-80"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img

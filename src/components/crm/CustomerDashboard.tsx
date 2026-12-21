@@ -339,7 +339,7 @@ export function CustomerDashboard({
                         <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
                           Cancel Appointment
                         </p>
-                        <div className="flex gap-2">
+                        <div className="flex flex-col gap-2 sm:flex-row">
                           <input
                             type="text"
                             placeholder="Reason for cancellation"
@@ -350,7 +350,7 @@ export function CustomerDashboard({
                                 [appt.id]: e.target.value,
                               }))
                             }
-                            className="flex-1 border border-ink-bone/20 bg-ink-black px-2.5 py-1.5 text-xs text-ink-bone"
+                            className="min-w-0 flex-1 border border-ink-bone/20 bg-ink-black px-2.5 py-2 text-base text-ink-bone sm:py-1.5 sm:text-xs"
                           />
                           <button
                             type="button"
@@ -368,7 +368,7 @@ export function CustomerDashboard({
                                 appt.id
                               )
                             }
-                            className="border border-red-500/40 bg-red-950/40 px-3 py-1.5 font-mono text-xs uppercase text-red-200 hover:bg-red-900/50 disabled:opacity-40"
+                            className="min-h-[40px] border border-red-500/40 bg-red-950/40 px-3 py-1.5 font-mono text-xs uppercase text-red-200 hover:bg-red-900/50 disabled:opacity-40 sm:min-h-0"
                           >
                             Cancel
                           </button>
